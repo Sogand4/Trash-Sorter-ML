@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Trash Classifier Demo</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="container">
+    <h1>Trash Classifier Demo</h1>
+
+    <section class="card">
+      <h2>Upload an image</h2>
+      <p>Select an image to send to the backend. It will return a label and confidence.</p>
+
+      <input type="file" id="imageInput" accept="image/*">
+
+      <button id="submitBtn" disabled>Send to API</button>
+
+      <div id="status" class="status"></div>
+    </section>
+
+    <section class="card">
+      <h2>Result</h2>
+      <pre id="result" class="result"></pre>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
