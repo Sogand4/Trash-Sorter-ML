@@ -1,0 +1,3 @@
+0 Trash
+1 Recycle
+2 Compost
