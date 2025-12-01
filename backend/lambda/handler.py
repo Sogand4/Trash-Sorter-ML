@@ -2,130 +2,123 @@ import os
 import json
 import base64
 import uuid
+from io import BytesIO
+from decimal import Decimal
 import time
-import io
 
 import boto3
-import numpy as np
 from PIL import Image
-import tflite_runtime.interpreter as tflite
+
+S3_BUCKET_NAME = os.environ.get("S3_BUCKET_NAME")
+DDB_TABLE_NAME = os.environ.get("DDB_TABLE_NAME")
+CONFIDENCE_THRESHOLD = float(os.environ.get("CONFIDENCE_THRESHOLD", "0.6"))
 
 s3 = boto3.client("s3")
 dynamodb = boto3.resource("dynamodb")
+table = dynamodb.Table(DDB_TABLE_NAME)
 
-BUCKET_NAME = os.environ["S3_BUCKET_NAME"]
-TABLE_NAME = os.environ["DDB_TABLE_NAME"]
-CONF_THRESHOLD = float(os.environ.get("CONFIDENCE_THRESHOLD", "0.6"))
-
-table = dynamodb.Table(TABLE_NAME)
-
-BASE_DIR = os.path.dirname(__file__)
-MODEL_PATH = os.path.join(BASE_DIR, "model.tflite")
-LABELS_PATH = os.path.join(BASE_DIR, "labels.txt")
-
-with open(LABELS_PATH, "r") as f:
-    LABELS = [line.strip() for line in f.readlines() if line.strip()]
-
-interpreter = tflite.Interpreter(model_path=MODEL_PATH)
-interpreter.allocate_tensors()
-input_details = interpreter.get_input_details()
-output_details = interpreter.get_output_details()
-
-IMG_HEIGHT = input_details[0]["shape"][1]
-IMG_WIDTH = input_details[0]["shape"][2]
+# Globals for model
+INTERPRETER = None
+INPUT_DETAILS = None
+OUTPUT_DETAILS = None
+LABELS = None
 
 
-def model_predict(image_bytes: bytes):
-    img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-    img = img.resize((IMG_WIDTH, IMG_HEIGHT))
+def _load_model():
+    global INTERPRETER, INPUT_DETAILS, OUTPUT_DETAILS, LABELS
 
-    input_dtype = input_details[0]["dtype"]
+    if INTERPRETER is not None:
+        return
 
-    if input_dtype == np.float32:
-        input_data = np.asarray(img, dtype=np.float32) / 255.0
-    elif input_dtype == np.uint8:
-        input_data = np.asarray(img, dtype=np.uint8)
-    else:
-        raise ValueError(f"Unsupported input dtype: {input_dtype}")
+    os.chdir("/tmp")
 
-    input_data = np.expand_dims(input_data, axis=0)
+    import numpy as np  # noqa: F401
+    from tflite_runtime.interpreter import Interpreter
 
-    interpreter.set_tensor(input_details[0]["index"], input_data)
-    interpreter.invoke()
+    model_path = os.path.join("/var/task", "model.tflite")
+    INTERPRETER = Interpreter(model_path=model_path)
+    INTERPRETER.allocate_tensors()
 
-    output_data = interpreter.get_tensor(output_details[0]["index"])[0]
-    output_dtype = output_details[0]["dtype"]
+    INPUT_DETAILS = INTERPRETER.get_input_details()
+    OUTPUT_DETAILS = INTERPRETER.get_output_details()
 
-    if output_dtype == np.uint8:
-        scale, zero_point = output_details[0]["quantization"]
-        probs = scale * (output_data.astype(np.float32) - zero_point)
-    else:
-        probs = output_data.astype(np.float32)
+    labels_path = os.path.join("/var/task", "labels.txt")
+    with open(labels_path, "r") as f:
+        LABELS = [line.strip() for line in f.readlines()]
 
-    class_index = int(np.argmax(probs))
-    confidence = float(probs[class_index])
-    label = LABELS[class_index]
+
+def _predict(image_bytes: bytes):
+    global LABELS, INTERPRETER, INPUT_DETAILS, OUTPUT_DETAILS
+
+    _load_model()
+
+    import numpy as np
+
+    img = Image.open(BytesIO(image_bytes)).convert("RGB")
+
+    height = INPUT_DETAILS[0]["shape"][1]
+    width = INPUT_DETAILS[0]["shape"][2]
+    img = img.resize((width, height))
+
+    img_array = np.asarray(img, dtype=np.float32) / 255.0
+    img_array = np.expand_dims(img_array, axis=0)
+
+    INTERPRETER.set_tensor(INPUT_DETAILS[0]["index"], img_array)
+    INTERPRETER.invoke()
+    predictions = INTERPRETER.get_tensor(OUTPUT_DETAILS[0]["index"])[0]
+
+    best_idx = int(np.argmax(predictions))
+    confidence = float(predictions[best_idx])
+    label = LABELS[best_idx] if LABELS and best_idx < len(LABELS) else str(best_idx)
 
     return label, confidence
 
 
 def lambda_handler(event, context):
-    try:
-        body = event.get("body")
-        if event.get("isBase64Encoded"):
-            body = base64.b64decode(body).decode("utf-8")
+    body = event.get("body")
+    if isinstance(body, str):
+        body = json.loads(body)
 
-        payload = json.loads(body)
-        image_b64 = payload["image_base64"]
-        image_bytes = base64.b64decode(image_b64)
+    image_b64 = body.get("image_base64")
+    if not image_b64:
+        return {
+            "statusCode": 400,
+            "body": json.dumps({"error": "image_base64 is required"})
+        }
 
-        image_id = str(uuid.uuid4())
-        object_key = f"uploads/{image_id}.jpg"
+    image_bytes = base64.b64decode(image_b64)
 
-        s3.put_object(
-            Bucket=BUCKET_NAME,
-            Key=object_key,
-            Body=image_bytes,
-            ContentType="image/jpeg",
-        )
+    item_id = str(uuid.uuid4())
+    s3_key = f"uploads/{item_id}.jpg"
 
-        label, confidence = model_predict(image_bytes)
-        flagged_low_conf = confidence < CONF_THRESHOLD
+    s3.put_object(Bucket=S3_BUCKET_NAME, Key=s3_key, Body=image_bytes)
 
-        now_ts = int(time.time())
-        table.put_item(
-            Item={
-                "id": image_id,
-                "timestamp": now_ts,
+    label, confidence = _predict(image_bytes)
+    flagged_low_conf = confidence < CONFIDENCE_THRESHOLD
+
+    ts_num = int(time.time() * 1000)
+    ts_ddb = Decimal(str(ts_num))
+
+    table.put_item(
+        Item={
+            "id": item_id,
+            "timestamp": ts_ddb, 
+            "label": label,
+            "confidence": Decimal(str(confidence)),
+            "flagged_low_conf": flagged_low_conf,
+            "s3_key": s3_key,
+        }
+    )
+
+    return {
+        "statusCode": 200,
+        "body": json.dumps(
+            {
+                "id": item_id,
+                "timestamp": ts_num,
                 "label": label,
                 "confidence": confidence,
                 "flagged_low_conf": flagged_low_conf,
-                "s3_key": object_key,
             }
-        )
-
-        return {
-            "statusCode": 200,
-            "headers": {
-                "Content-Type": "application/json",
-                "Access-Control-Allow-Origin": "*",
-            },
-            "body": json.dumps(
-                {
-                    "id": image_id,
-                    "label": label,
-                    "confidence": confidence,
-                    "flagged_low_conf": flagged_low_conf,
-                }
-            ),
-        }
-
-    except Exception as e:
-        return {
-            "statusCode": 500,
-            "headers": {
-                "Content-Type": "application/json",
-                "Access-Control-Allow-Origin": "*",
-            },
-            "body": json.dumps({"error": str(e)}),
-        }
+        ),
+    }
