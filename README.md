@@ -137,3 +137,22 @@ http://localhost:8000
 ```
 
 Upload an image and click “Send to API”.
+
+## 6. Red-bar Tests
+
+## Red-bar tests
+
+Red-bar tests encode the system’s critical policies (deletion, residency, confidence handling, and external sinks).
+
+They live in:
+
+- `tests/redbar/test_s3_deletion_policy.py`
+- `tests/redbar/test_data_residency_policy.py`
+- `tests/redbar/test_confidence_filter_policy.py`
+- `tests/redbar/test_no_external_sinks_policy.py`
+- `tests/redbar/test_ui_flagged_behavior.md` (manual UI scenario)
+
+To run the automated red-bar tests:
+
+```bash
+python -m pytest tests/redbar
