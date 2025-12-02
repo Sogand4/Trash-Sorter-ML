@@ -1,58 +1,53 @@
 """
 Red-bar test: all core resources must live in the same AWS region.
-
-For the capstone, we just check that the configured region matches what AWS
-reports for a few key resources.
-
-Environment variables (optional):
-  TARGET_REGION = expected region (e.g. ca-central-1)
-  LAMBDA_FUNCTION_NAME = name of the inference Lambda
-  LOW_CONF_BUCKET_NAME = name of the low-confidence S3 bucket
-  DDB_TABLE_NAME = name of the DynamoDB predictions table
 """
 
 import os
-
 import pytest
+from botocore.exceptions import ClientError
+import boto3
 
-try:
-    import boto3  # type: ignore
-except ImportError:  # pragma: no cover
-    boto3 = None
+# Replace with your actual names
+bucket_name = "trash-sorter-images-1"
+lambda_name = "trash-sorter-classify"
+table_name = "TrashSorterPredictions"
 
-
-@pytest.mark.skipif(boto3 is None, reason="boto3 not installed; skipping AWS red-bar test")
 def test_data_residency_regions_match():
-    target_region = os.getenv("TARGET_REGION")
-    if not target_region:
-        pytest.skip("TARGET_REGION not set; skipping region consistency check")
-
-    lambda_name = os.getenv("LAMBDA_FUNCTION_NAME")
-    bucket_name = os.getenv("LOW_CONF_BUCKET_NAME")
-    table_name = os.getenv("DDB_TABLE_NAME")
-
-    if not (lambda_name and bucket_name and table_name):
-        pytest.skip("Core resource names not set; skipping region consistency check")
-
     session = boto3.session.Session()
+
+    target_region = session.region_name
     lambda_client = session.client("lambda", region_name=target_region)
     s3_client = session.client("s3")
     ddb_client = session.client("dynamodb", region_name=target_region)
+    
+    # --- Lambda Region Check ---
+    try:
+        fn_config = lambda_client.get_function_configuration(FunctionName=lambda_name)
+        lambda_region = lambda_client.meta.region_name
+    except ClientError as e:
+        pytest.fail(f"Could not retrieve Lambda '{lambda_name}': {e}")
+        
+    # --- S3 Region Check ---
+    try:
+        bucket_location = s3_client.get_bucket_location(Bucket=bucket_name)
+        s3_region = bucket_location.get("LocationConstraint") 
+        if s3_region is None and target_region == "us-east-1":
+            s3_region = "us-east-1"
+        elif s3_region is None:
+             pytest.fail("S3 bucket location is None, but target is not us-east-1. Check configuration.")
+    except ClientError as e:
+        pytest.fail(f"Could not retrieve S3 bucket location for '{bucket_name}': {e}")
+        
+    # --- DynamoDB Region Check ---
+    try:
+        table_desc = ddb_client.describe_table(TableName=table_name)
+        ddb_region = ddb_client.meta.region_name
+    except ClientError as e:
+        pytest.fail(f"Could not retrieve DynamoDB table '{table_name}': {e}")
 
-    # Lambda region check (we assume we are talking to the correct region client)
-    fn_config = lambda_client.get_function_configuration(FunctionName=lambda_name)
-    lambda_region = lambda_client.meta.region_name
-
-    # S3 region check
-    bucket_location = s3_client.get_bucket_location(Bucket=bucket_name)
-    # For some regions, 'LocationConstraint' can be None meaning us-east-1
-    s3_region = bucket_location.get("LocationConstraint") or "us-east-1"
-
-    # DynamoDB region check
-    table = ddb_client.describe_table(TableName=table_name)
-    ddb_region = ddb_client.meta.region_name
-
+    # 4. Final Assertion
     regions = {lambda_region, s3_region, ddb_region}
+
     assert (
         len(regions) == 1 and target_region in regions
     ), f"Region mismatch: expected {target_region}, got {regions}"
