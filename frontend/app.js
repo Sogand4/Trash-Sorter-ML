@@ -71,7 +71,7 @@ submitBtn.addEventListener("click", async () => {
           ? (data.confidence * 100).toFixed(1)
           : null;
 
-      if (data.flagged) {
+      if (data.flagged_low_conf) {
         const lines = [
           "We are not confident enough to recommend a bin for this item.",
           confidencePct !== null
