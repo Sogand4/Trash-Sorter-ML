@@ -1,4 +1,5 @@
 backend/lambda/*
+.venv/*
 
 !backend/lambda/handler.py
 !backend/lambda/model.tflite
