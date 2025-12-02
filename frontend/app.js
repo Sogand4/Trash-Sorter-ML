@@ -13,6 +13,7 @@ imageInput.addEventListener("change", () => {
     selectedFile = null;
     submitBtn.disabled = true;
     statusEl.textContent = "No file selected.";
+    resultEl.textContent = "";
     return;
   }
 
@@ -28,7 +29,7 @@ submitBtn.addEventListener("click", async () => {
     return;
   }
 
-  if (!API_URL || API_URL.includes("YOUR-API-GATEWAY-URL-HERE")) {
+  if (!API_URL) {
     statusEl.textContent = "Please set API_URL in app.js.";
     return;
   }
@@ -61,7 +62,45 @@ submitBtn.addEventListener("click", async () => {
     }
 
     statusEl.textContent = "Success. See result below.";
-    resultEl.textContent = formatJsonSafe(text);
+
+    try {
+      const data = JSON.parse(text);
+
+      const confidencePct =
+        typeof data.confidence === "number"
+          ? (data.confidence * 100).toFixed(1)
+          : null;
+
+      if (data.flagged) {
+        const lines = [
+          "We are not confident enough to recommend a bin for this item.",
+          confidencePct !== null
+            ? `Model confidence: ${confidencePct}%`
+            : "Model confidence: (not available)",
+          "Please check local signage or local waste guidelines.",
+          "",
+          "Raw response:",
+          JSON.stringify(data, null, 2)
+        ];
+        resultEl.textContent = lines.join("\n");
+      } else {
+        const lines = [
+          data.label
+            ? `Recommended bin: ${String(data.label)}`
+            : "Recommended bin: (not available)",
+          confidencePct !== null
+            ? `Model confidence: ${confidencePct}%`
+            : "Model confidence: (not available)",
+          "",
+          "Raw response:",
+          JSON.stringify(data, null, 2)
+        ];
+        resultEl.textContent = lines.join("\n");
+      }
+    } catch (parseErr) {
+      console.warn("Could not parse JSON response:", parseErr);
+      resultEl.textContent = formatJsonSafe(text);
+    }
   } catch (err) {
     console.error(err);
     statusEl.textContent = "Error calling API. See console for details.";
