@@ -19,7 +19,7 @@ This document defines who and what is trusted in the Trash Sorter ML Web App, ho
 ### Backend Services
 - **API Gateway**: Public entry point for `/classify`.
 - **Lambda (TF Lite inference)**: Performs classification, computes confidence, determines if the image should be flagged.
-- **S3 (Low-confidence temporary storage)**: Stores only flagged images for up to 24 hours under a region-specific bucket.
+- **S3 (Image storage)**: Stores all de-identified images for up to 30 days under a region-specific bucket.
 - **DynamoDB (Prediction logs)**: Stores prediction metadata only (no raw images).
 - **CloudWatch**: Stores logs and metrics for monitoring and red-bar tests.
 
@@ -83,14 +83,12 @@ IAM roles and policies restrict:
    - Loads TF Lite model
    - Performs inference
    - Computes confidence
-   - If `confidence < 0.6`:  
-     - Stores the raw image (de-identified) in S3  
-     - Returns `flagged = true`  
-   - Else:  
-     - Does not store the image  
+   - De-identifies the image and writes it to S3
+   - Logs prediction metadata to DynamoDB, including whether the prediction is low-confidence (`flagged_low_conf`)
+   - Sets `flagged = true` in the response when confidence is below the threshold
 4. Lambda logs prediction metadata to DynamoDB (no image bytes).
 5. CloudWatch stores logs/metrics.
-6. S3 lifecycle rules delete all stored images automatically after 24 hours.
+6. S3 lifecycle rules delete all stored images automatically after 30 days.
 
 ---
 
@@ -106,9 +104,9 @@ IAM roles and policies restrict:
 ### Threat: Over-Retention of Images
 **Risk:** Personal images stored for longer than needed.  
 **Mitigation:**  
-- S3 lifecycle rule deletes all objects after 24 hours  
-- Telemetry alert if any object exceeds retention  
-- Only low-confidence images are stored
+- S3 lifecycle rule deletes all objects after 30 days.  
+- Telemetry alerts if any object exceeds the 30-day retention window.  
+- De-identification ensures no EXIF or embedded metadata is stored with images.
 
 ### Threat: Unauthorized Access to Images
 **Risk:** Access by untrusted systems or third parties.  
@@ -135,10 +133,9 @@ IAM roles and policies restrict:
 
 ## 6. Summary of Trust Model
 
-- The user is untrusted; AWS services form the trusted computing base.
-- Only Lambda and administrators may see uploaded images, and even then only for flagged low-confidence cases.
+- Only Lambda and administrators may see uploaded images. Admin review workflows focus on low-confidence (`flagged_low_conf`) samples.
 - All image storage stays within a single AWS region.
-- No image persists beyond 24 hours.
+- No image persists beyond 30 days.
 - Logs and prediction metadata never contain raw image bytes.
 - Defensive fallback prevents giving wrong bin recommendations during low-confidence classification.
 

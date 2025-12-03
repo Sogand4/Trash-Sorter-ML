@@ -8,7 +8,7 @@ This document specifies the telemetry collected by the Trash Sorter ML Web App, 
 
 | Metric | Source | Related clause | Aggregation | Alert condition | Purpose |
 |-------|--------|----------------|-------------|-----------------|---------|
-| Count of S3 objects older than 24 hours | S3 list-objects (script or Lambda) | Clause 1 – deletion within 24h | Daily count | > 0 objects | Detects lifecycle failures or over-retention. |
+| Count of S3 objects older than 30 days | S3 list-objects (script or Lambda) | Clause 1 – deletion within 30 days | Daily count | > 0 objects | Detects lifecycle failures or over-retention. |
 | Percentage of low-confidence requests | Lambda/API logs | Clause 3 – low-confidence handling | Daily percentage | Sudden spike/drop | Detects model drift or incorrect threshold behavior. |
 | Inference latency (p50, p95) | CloudWatch | Performance SLO | 5-min windows | p95 > 500ms | Ensures responsiveness. |
 | Lambda error rate (5xx) | CloudWatch | Reliability | 5-min windows | > 1% | Detects inference or package regressions. |
@@ -34,8 +34,7 @@ This matrix justifies each metric using the required 1–5 scoring system.
 
 | Metric | Purpose | Value (1–5) | Invasive (1–5) | Effort (1–5) | Retention | Access | Keep? |
 |--------|---------|-------------|----------------|--------------|-----------|--------|--------|
-| Count of S3 objects older than 24h | Validate deletion promise | 5 | 1 | 2 | 24h only | Admin only | **Yes** |
-| Percentage of low-confidence classifications | Monitor model drift | 4 | 1 | 2 | Aggregated daily | Admin only | **Yes** |
+| Count of S3 objects older than 30 days | Validate deletion promise | 5 | 1 | 2 | 30 days only | Admin only | **Yes** |
 | Inference latency (p50/p95) | Ensure responsiveness | 4 | 1 | 1 | CloudWatch default | Admin only | **Yes** |
 | Lambda error rate | Detect regressions | 4 | 1 | 1 | CloudWatch default | Admin only | **Yes** |
 | Data residency compliance result | Ensure region-only processing | 5 | 1 | 2 | Monthly summary | Admin only | **Yes** |
@@ -72,9 +71,9 @@ The system follows strict telemetry discipline aligned with privacy and residenc
 
 | Red-Bar Test | Related Metric | Clause |
 |--------------|----------------|--------|
-| `test_s3_deletion()` | Count of S3 objects older than 24h | Clause 1 |
+| `test_s3_deletion()` | Count of S3 objects older than 30 days | Clause 1 |
 | `test_data_residency()` | Residency compliance | Clause 2 |
-| `test_confidence_filter()` | Percent low-confidence | Clause 3 |
+| `test_low_confidence_flagging()` | Percent low-confidence and correctness of `flagged_low_conf` | Clause 3 |
 | `test_ui_flagged_behavior()` | UI flagged behavior check | Clause 4 |
 | `test_no_external_sinks()` | Invasive=5 metrics (should be absent) | Ethics guardrail |
 

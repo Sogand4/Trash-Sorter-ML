@@ -6,11 +6,11 @@ This ledger tracks the major ethical decisions made in the Trash Sorter ML Web A
 
 # 1. Current Ethical Decisions (Implemented)
 
-### 1.1 24-Hour Image Deletion
-- **What:** Low-confidence images are retained only briefly (≤ 24 hours).
-- **Why:** User images can contain identifiable backgrounds. This aligns with privacy expectations.
-- **How:** Enforced by S3 lifecycle rule (`Expiration = 1` day).
-- **Test:** `tests/redbar/test_s3_deletion.py`
+### 1.1 30-Day Image Retention (Default)
+- **What:** All user images are retained for at most 30 days.
+- **Why:** Images may contain identifiable backgrounds and are useful for debugging and quality monitoring over a short window. A 30-day cap balances privacy with practicality.
+- **How:** Enforced by an S3 lifecycle rule (`Expiration = 30 days`) on the main image bucket.
+- **Test:** `tests/redbar/test_s3_deletion.py` (checks for objects older than 30 days)
 
 ### 1.2 Region-Limited Processing
 - **What:** All data storage and processing occurs in a single AWS region chosen by deployment.
@@ -25,10 +25,10 @@ This ledger tracks the major ethical decisions made in the Trash Sorter ML Web A
 - **Test:** Manual/UI test `test_ui_flagged_behavior`
 
 ### 1.4 De-Identification of Stored Images
-- **What:** Only raw pixel bytes are stored for flagged images; EXIF metadata removed.
+- **What:** Only raw pixel bytes (no EXIF or embedded metadata) are stored for all images.
 - **Why:** Avoids collecting location, device identifiers, or other sensitive metadata.
-- **How:** Image processing step strips metadata.
-- **Test:** Covered by `test_confidence_filter` (ensures only flagged images stored)
+- **How:** Image processing step strips EXIF and other metadata before upload.
+- **Test:** Covered indirectly by handler tests and spot-checks of stored objects to verify absence of EXIF metadata.
 
 ---
 
@@ -59,7 +59,7 @@ Even though the capstone uses a free ad-supported model, future monetization int
 | Date | Harm / Stakeholder | Description | Owner | Planned Fix | Associated Test |
 |------|--------------------|-------------|-------|-------------|-----------------|
 | 2025-03-01 | Empty chair: general users | If ads or analytics ever access uploaded images, this violates privacy expectations. | Developer | Restrict monetization to page-level ads only; no image-level personalization; document this restriction. | `test_no_external_sinks.py` |
-| 2025-03-01 | Empty chair: privacy-sensitive users | Even anonymized images could reveal personal spaces. | Developer | Maintain 24h retention limit; do not train models on user images without consent. | `test_s3_deletion()` |
+| 2025-03-01 | Empty chair: privacy-sensitive users | Even anonymized images could reveal personal spaces. | Developer | Maintain a strict 30-day retention cap; do not train models on user images without explicit opt-in. | `test_s3_deletion()` |
 | 2025-03-01 | Empty chair: international users | Monetization partnerships in other regions may require different privacy law compliance (GDPR, etc.). | Developer | Require per-region deployments; do not route images cross-region. | `test_data_residency()` |
 
 ---
@@ -79,11 +79,11 @@ Following the required template:
 
 The system provides or will provide the following disclosures:
 
-- Images may be stored temporarily for at most 24 hours *only if confidence < 0.6*.  
+- Images may be stored temporarily for at most **30 days**. Low-confidence items are flagged in logs but are not stored longer than others. 
 - No images are ever used for training without explicit opt-in.  
 - No ads or third-party analytics systems access image data.  
 - Data is never transferred outside the deployment region.  
-- The system may fail on ambiguous items; users should check local signage.
+- The system may fail on ambiguous items; users should check local signage when results are flagged as low confidence.
 
 These disclosures reduce potential user harm and build trust.
 

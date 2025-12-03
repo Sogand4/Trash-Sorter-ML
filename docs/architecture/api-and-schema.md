@@ -89,8 +89,8 @@ Example:
 
 Behavior for low-confidence responses:
 
-- The image is stored in S3 for up to 24 hours (see S3 schema below).
-- The frontend does not recommend a bin; UI should instruct the user to check local signage.
+- The image is stored in S3 for up to 30 days (same as all requests).
+- The response is flagged, and the frontend does not recommend a bin; UI should instruct the user to check local signage.
 
 ### 2.4 Error Responses
 
@@ -137,10 +137,10 @@ The backend stores two forms of data:
 1. Raw image bytes (only when `flagged = true`) — stored temporarily in S3.
 2. Prediction metadata in DynamoDB.
 
-### 3.1 S3 Image Storage Schema (low-confidence only)
+### 3.1 S3 Image Storage Schema
 
-- **Bucket pattern:** `trash-sorter-low-confidence-<region>`
-- **Object key format:** ``<request_id>.jpg``
+- **Bucket pattern:** `trash-sorter-images-<region>`
+- **Object key format:** `<request_id>.jpg`
 
 Object metadata stored with each object:
 
@@ -148,10 +148,10 @@ Object metadata stored with each object:
 |--------------|---------|-------------|
 | `request_id` | `c1f3a6b2...` | Unique request identifier |
 | `label` | `recycle` | Predicted class |
-| `confidence` | `0.42` | Model confidence (string form in S3 metadata) |
+| `confidence` | `0.6` | Model confidence (string form in S3 metadata) |
 | `timestamp` | `2025-03-01T12:34:56Z` | When the object was stored (UTC) |
 
-- Retention: S3 lifecycle rules delete objects after 24 hours.
+- Retention: S3 lifecycle rules delete objects after **30 days**.
 - De-identification: only raw pixel data is stored; EXIF and other metadata are stripped. No user identifiers are stored.
 
 ### 3.2 DynamoDB Prediction Log Schema
@@ -166,7 +166,7 @@ Item schema:
 | `request_id` | string | Unique request ID (UUID) |
 | `label` | string | Predicted class |
 | `confidence` | number | Model confidence |
-| `flagged` | boolean | `true` if below threshold |
+| `flagged_low_conf` | boolean | `true` if below the confidence threshold (e.g., 0.6) |
 | `timestamp` | string | ISO 8601 server time (UTC) |
 | `processed_region` | string | AWS region used for inference |
 
@@ -177,7 +177,7 @@ Example item:
   "request_id": "6b8d2df1-9cc9-4af3-8ef7-abc123009988",
   "label": "trash",
   "confidence": 0.42,
-  "flagged": true,
+  "flagged_low_conf": true,
   "timestamp": "2025-03-01T12:34:56Z",
   "processed_region": "ca-central-1"
 }
@@ -187,11 +187,11 @@ Example item:
 
 ## 4. Notes for Clients & Developers
 
-- Only low-confidence requests store images in S3.
+- All requests store images in S3 for up to 30 days; low-confidence requests are additionally flagged in both the API response (`flagged`) and the prediction log (`flagged_low_conf`).
 - DynamoDB metadata does not contain raw image bytes.
 - All timestamps are UTC ISO-8601.
 - Clients should treat `flagged = true` as “check signage instead of automatic recommendation.”
-- For data residency and latency, keep API Gateway, Lambda, S3, and DynamoDB in the same AWS region.
+- For data residency and latency, keep API Gateway, Lambda, S3, and DynamoDB in the same AWS region.x 
 
 ## 5. Future Extensions (non-breaking)
 

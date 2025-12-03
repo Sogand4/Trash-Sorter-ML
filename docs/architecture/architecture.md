@@ -28,15 +28,16 @@ This document describes the high-level architecture of the Trash Sorter ML Web A
 ### Lambda (TF Lite Inference)
 - Loads the Teachable Machine TF Lite model at startup.
 - Performs prediction and computes probabilities for `trash`, `recycle`, and `compost`.
-- Determines the highest-confidence label.
+- Determines the highest-confidence label and confidence score.
+- Always:
+  - De-identifies the image (strips EXIF) and writes it to S3.
+  - Logs prediction metadata to DynamoDB, including `flagged_low_conf`.
 - If `confidence < 0.6`:
-  - Sets `flagged = true`
-  - Writes the de-identified image to S3
-- Logs prediction metadata (not the image) to DynamoDB.
+  - Sets `flagged = true` in the API response.
 
-### S3 (Low-Confidence Images)
-- Stores only the images associated with low-confidence predictions.
-- Enforced with a 24-hour lifecycle deletion policy.
+### S3 (Image Storage)
+- Stores all uploaded, de-identified images used for inference.
+- Enforced with a 30-day lifecycle deletion policy.
 - Bucket is private and region-specific.
 
 ### DynamoDB (Prediction Logs)
@@ -44,7 +45,7 @@ This document describes the high-level architecture of the Trash Sorter ML Web A
   - `request_id`
   - `label`
   - `confidence`
-  - `flagged`
+  - `flagged_low_conf`
   - `timestamp`
   - `processed_region`
 - Does not store raw image bytes.
@@ -68,14 +69,10 @@ This document describes the high-level architecture of the Trash Sorter ML Web A
    - Computes probabilities for `trash`, `recycle`, and `compost`.
    - Selects the label with the highest probability.
    - Calculates the confidence score.
-5. If `confidence >= 0.6`:
-   - Returns `label`, `confidence`, and `flagged = false`.
-   - Does **not** store the image.
-6. If `confidence < 0.6`:
-   - Stores the de-identified image in S3.
-   - Writes a prediction metadata record to DynamoDB.
-   - Returns `label`, `confidence`, and `flagged = true`.
-7. CloudWatch stores logs and metrics for monitoring and red-bar tests.
+5. Lambda de-identifies the image and stores it in S3 (all requests).
+6. Lambda writes a prediction metadata record to DynamoDB, including whether the prediction is low-confidence (`flagged_low_conf`).
+7. Lambda returns `label`, `confidence`, and `flagged` (true if low-confidence) to the frontend.  
+8. CloudWatch stores logs and metrics for monitoring and red-bar tests.
 
 ### Frontend Behavior
 - When `flagged = false`: highlight the recommended bin.
@@ -95,8 +92,10 @@ This document describes the high-level architecture of the Trash Sorter ML Web A
 - Simplifies data residency compliance and auditing.
 - Region outage is an accepted capstone trade-off.
 
-### Low-Confidence Handling and 24-Hour Retention
+### Low-Confidence Handling and 30-Day Retention
 - Uses a fixed confidence threshold of `0.6`.
-- Only low-confidence images are stored, and only for 24 hours.
-- Conservative fallback ensures no recommended bin for ambiguous cases.
-- Flagged images can be reviewed offline for model retraining and fairness evaluation.
+- All images are stored for up to 30 days with EXIF stripped.
+- Low-confidence predictions are:
+  - Flagged in the response (`flagged = true`) so the UI can avoid strong recommendations.
+  - Logged in DynamoDB (`flagged_low_conf = true`) so they can be easily surfaced for offline analysis and retraining.
+- This design balances privacy (hard 30-day cap, de-identification) with the need to debug and improve the model over time.
