@@ -32,7 +32,7 @@ echo "Lambda:        ${LAMBDA_NAME}"
 echo "Lambda Role:   ${LAMBDA_ROLE_NAME}"
 echo
 
-# 1) Create S3 bucket (if needed) and set 30-day lifecycle
+# Create S3 bucket (if needed) and set 30-day lifecycle
 echo "==> Ensuring S3 bucket exists..."
 
 if ! aws s3api head-bucket --bucket "${BUCKET_NAME}" 2>/dev/null; then
@@ -65,7 +65,7 @@ aws s3api put-bucket-lifecycle-configuration \
     ]
   }'
 
-# 2) Create DynamoDB table (if needed)
+# Create DynamoDB table (if needed)
 echo "==> Ensuring DynamoDB table exists..."
 if ! aws dynamodb describe-table \
   --table-name "${TABLE_NAME}" \
@@ -105,7 +105,6 @@ if ! aws iam get-role --role-name "${LAMBDA_ROLE_NAME}" >/dev/null 2>&1; then
     }'
   echo "Created IAM role ${LAMBDA_ROLE_NAME}"
 
-  # Attach basic Lambda logging
   aws iam attach-role-policy \
     --role-name "${LAMBDA_ROLE_NAME}" \
     --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
@@ -147,35 +146,47 @@ fi
 echo "==> Building Lambda package..."
 rm -f "${ZIP_FILE}"
 
+# Try native zip first (e.g., on Linux), otherwise fall back to Python zipfile on Windows
 if command -v zip >/dev/null 2>&1; then
-  # Use system zip if available
-  zip -r "${ZIP_FILE}" handler.py model.tflite requirements.txt package >/dev/null
+  # Zip dependencies so they land at root of the zip
+  if [ -d "package" ]; then
+    pushd package >/dev/null
+    zip -r "../${ZIP_FILE}" . >/dev/null
+    popd >/dev/null
+  fi
+
+  # Add our own code + model + labels at root of the zip
+  zip -j "${ZIP_FILE}" handler.py model.tflite labels.txt requirements.txt >/dev/null
 else
-  # Fallback: use Python's zipfile module via Windows launcher
+  # Fallback: use Python's zipfile module via Windows launcher (py -3)
   py -3 << 'EOF'
-import zipfile
 import os
+import zipfile
 
 zip_name = "lambda-package.zip"
-files = ["handler.py", "model.tflite", "requirements.txt"]
-dirs = ["package"]
+root_files = ["handler.py", "model.tflite", "labels.txt", "requirements.txt"]
+package_dir = "package"
 
 with zipfile.ZipFile(zip_name, "w", zipfile.ZIP_DEFLATED) as zf:
-    for f in files:
+    # Add dependencies: contents of package/ at zip root
+    if os.path.isdir(package_dir):
+        for folder, _, filenames in os.walk(package_dir):
+            for name in filenames:
+                full_path = os.path.join(folder, name)
+                # arcname trims off the leading "package/" so deps live at /var/task
+                arcname = os.path.relpath(full_path, package_dir)
+                zf.write(full_path, arcname)
+
+    # Add our own code + model + labels at root
+    for f in root_files:
         if os.path.exists(f):
-            zf.write(f)
-    for d in dirs:
-        if os.path.isdir(d):
-            for root, _, filenames in os.walk(d):
-                for name in filenames:
-                    full_path = os.path.join(root, name)
-                    zf.write(full_path)
+            zf.write(f, os.path.basename(f))
 EOF
 fi
 
 echo "Created ${ZIP_FILE}"
 
-# 5) Create or update Lambda function
+# Create or update Lambda function
 echo "==> Deploying Lambda function..."
 if aws lambda get-function \
   --function-name "${LAMBDA_NAME}" \
@@ -187,16 +198,17 @@ if aws lambda get-function \
     --zip-file "fileb://${ZIP_FILE}" \
     --region "${AWS_REGION}" >/dev/null
 else
+# Sets confidence threshold to 0.99 for demonstration purposes
   echo "Lambda ${LAMBDA_NAME} does not exist, creating..."
   aws lambda create-function \
     --function-name "${LAMBDA_NAME}" \
     --runtime python3.11 \
     --role "${ROLE_ARN}" \
     --handler handler.lambda_handler \
-    --timeout 10 \
-    --memory-size 512 \
+    --timeout 25 \
+    --memory-size 128 \
     --zip-file "fileb://${ZIP_FILE}" \
-    --environment "Variables={S3_BUCKET_NAME=${BUCKET_NAME},DDB_TABLE_NAME=${TABLE_NAME},CONFIDENCE_THRESHOLD=0.6}" \
+    --environment "Variables={S3_BUCKET_NAME=${BUCKET_NAME},DDB_TABLE_NAME=${TABLE_NAME},CONFIDENCE_THRESHOLD=0.99}" \
     --region "${AWS_REGION}" >/dev/null
 fi
 

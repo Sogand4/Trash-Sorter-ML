@@ -1,7 +1,3 @@
-backend/lambda/*
+backend/lambda/lambda-package.zip
 .venv/*
-
-!backend/lambda/handler.py
-!backend/lambda/model.tflite
-!backend/lambda/labels.txt
-!backend/lambda/requirements.txt
+.env

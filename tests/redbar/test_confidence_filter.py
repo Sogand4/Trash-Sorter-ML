@@ -9,19 +9,9 @@ In a real project, you might mock boto3's S3 client. Here we show the pattern.
 """
 
 from unittest import mock
-
 import pytest
+from handler import handler
 
-# Adjust this import path to wherever your Lambda handler lives.
-# For example: from lambda_src.handler import handler
-# Here we just assume a callable `handler(event, context)`.
-try:
-    from handler import handler  # type: ignore
-except ImportError:
-    handler = None
-
-
-@pytest.mark.skipif(handler is None, reason="Lambda handler not available for import")
 def test_confidence_filter_high_confidence_no_s3_writes(monkeypatch):
     """
     Simulate a high-confidence classification and assert that no S3 PutObject is called.
