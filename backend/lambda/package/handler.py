@@ -1,8 +1,11 @@
 import os
 import json
 import base64
-import uuid
 from io import BytesIO
+from decimal import Decimal
+import time
+import hashlib
+import logging
 
 import boto3
 from PIL import Image
@@ -15,7 +18,9 @@ s3 = boto3.client("s3")
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(DDB_TABLE_NAME)
 
-# Globals for model
+logger = logging.getLogger()
+logger.setLevel(logging.INFO)
+
 INTERPRETER = None
 INPUT_DETAILS = None
 OUTPUT_DETAILS = None
@@ -23,21 +28,14 @@ LABELS = None
 
 
 def _load_model():
-    """
-    Lazily load the TFLite model and labels.
-    Import numpy and tflite_runtime only after changing cwd so numpy
-    doesn't think we're in its source directory.
-    """
     global INTERPRETER, INPUT_DETAILS, OUTPUT_DETAILS, LABELS
 
     if INTERPRETER is not None:
         return
 
-    # Move out of /var/task (where the numpy source tree lives)
     os.chdir("/tmp")
 
-    # Import heavy deps only now
-    import numpy as np  # noqa: F401
+    import numpy as np
     from tflite_runtime.interpreter import Interpreter
 
     model_path = os.path.join("/var/task", "model.tflite")
@@ -53,16 +51,14 @@ def _load_model():
 
 
 def _predict(image_bytes: bytes):
-    """Run the TFLite model on the given image bytes."""
     global LABELS, INTERPRETER, INPUT_DETAILS, OUTPUT_DETAILS
 
     _load_model()
 
-    import numpy as np  # local import, after cwd change
+    import numpy as np
 
     img = Image.open(BytesIO(image_bytes)).convert("RGB")
 
-    # Use the model's expected input shape
     height = INPUT_DETAILS[0]["shape"][1]
     width = INPUT_DETAILS[0]["shape"][2]
     img = img.resize((width, height))
@@ -82,7 +78,6 @@ def _predict(image_bytes: bytes):
 
 
 def lambda_handler(event, context):
-    # Parse body from API Gateway or direct test
     body = event.get("body")
     if isinstance(body, str):
         body = json.loads(body)
@@ -96,34 +91,45 @@ def lambda_handler(event, context):
 
     image_bytes = base64.b64decode(image_b64)
 
-    # Generate ID and S3 key
-    item_id = str(uuid.uuid4())
-    s3_key = f"uploads/{item_id}.jpg"
+    # hashing preserves idempotency
+    request_id = hashlib.sha256(image_bytes).hexdigest()
+    s3_key = f"uploads/{request_id}.jpg"
 
-    # Put image in S3
     s3.put_object(Bucket=S3_BUCKET_NAME, Key=s3_key, Body=image_bytes)
 
-    # Run prediction
     label, confidence = _predict(image_bytes)
-
     flagged_low_conf = confidence < CONFIDENCE_THRESHOLD
 
-    # Log to DynamoDB
+    ts_num = int(time.time() * 1000)
+    ts_ddb = Decimal(str(ts_num))
+
     table.put_item(
         Item={
-            "id": item_id,
+            "id": request_id,
+            "timestamp": ts_ddb,
             "label": label,
-            "confidence": confidence,
+            "confidence": Decimal(str(confidence)),
             "flagged_low_conf": flagged_low_conf,
             "s3_key": s3_key,
         }
     )
 
+    logger.info(json.dumps({
+        "event": "classification_stored",
+        "id": request_id,
+        "s3_key": s3_key,
+        "label": label,
+        "confidence": confidence,
+        "flagged_low_conf": flagged_low_conf,
+        "timestamp_ms": ts_num,
+    }))
+
     return {
         "statusCode": 200,
         "body": json.dumps(
             {
-                "id": item_id,
+                "id": request_id,
+                "timestamp": ts_num,
                 "label": label,
                 "confidence": confidence,
                 "flagged_low_conf": flagged_low_conf,

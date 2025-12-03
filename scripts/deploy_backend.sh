@@ -144,43 +144,46 @@ fi
 
 # 4) Build Lambda zip
 echo "==> Building Lambda package..."
+
+# Make sure package/ exists (keep existing deps)
+mkdir -p package
+
+# Overwrite only our app files inside package/
+for f in handler.py model.tflite labels.txt requirements.txt; do
+  # Remove old copy of this file inside package/, if any
+  if [ -f "package/$f" ]; then
+    rm "package/$f"
+  fi
+  # Copy the fresh version from backend/lambda into package/
+  if [ -f "$f" ]; then
+    cp "$f" "package/$f"
+  fi
+done
+
+# Remove old zip
 rm -f "${ZIP_FILE}"
 
-# Try native zip first (e.g., on Linux), otherwise fall back to Python zipfile on Windows
+# Try native zip first; fall back to Python zipfile on Windows
 if command -v zip >/dev/null 2>&1; then
-  # Zip dependencies so they land at root of the zip
-  if [ -d "package" ]; then
-    pushd package >/dev/null
-    zip -r "../${ZIP_FILE}" . >/dev/null
-    popd >/dev/null
-  fi
-
-  # Add our own code + model + labels at root of the zip
-  zip -j "${ZIP_FILE}" handler.py model.tflite labels.txt requirements.txt >/dev/null
+  # Zip everything from package/ so it lands at /var/task in Lambda
+  pushd package >/dev/null
+  zip -r "../${ZIP_FILE}" . >/dev/null
+  popd >/dev/null
 else
-  # Fallback: use Python's zipfile module via Windows launcher (py -3)
+  # Fallback: use Python's zipfile module (Windows)
   py -3 << 'EOF'
 import os
 import zipfile
 
 zip_name = "lambda-package.zip"
-root_files = ["handler.py", "model.tflite", "labels.txt", "requirements.txt"]
 package_dir = "package"
 
 with zipfile.ZipFile(zip_name, "w", zipfile.ZIP_DEFLATED) as zf:
-    # Add dependencies: contents of package/ at zip root
-    if os.path.isdir(package_dir):
-        for folder, _, filenames in os.walk(package_dir):
-            for name in filenames:
-                full_path = os.path.join(folder, name)
-                # arcname trims off the leading "package/" so deps live at /var/task
-                arcname = os.path.relpath(full_path, package_dir)
-                zf.write(full_path, arcname)
-
-    # Add our own code + model + labels at root
-    for f in root_files:
-        if os.path.exists(f):
-            zf.write(f, os.path.basename(f))
+    for folder, _, filenames in os.walk(package_dir):
+        for name in filenames:
+            full_path = os.path.join(folder, name)
+            arcname = os.path.relpath(full_path, package_dir)
+            zf.write(full_path, arcname)
 EOF
 fi
 
