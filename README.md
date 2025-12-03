@@ -80,43 +80,60 @@ Bucket:   trash-sorter-images-1
 Table:    TrashSorterPredictions
 ```
 
-## 4. Backend Environment Variables
+### 4. Smoke test (single request)
 
-The deployment script automatically sets the required Lambda environment variables:
+The smoke test script sends one known trash image to the backend and checks that the API responds with a 200 and a JSON body containing a `label`.
 
-| Variable | Purpose |
-|---------|----------|
-| `IMAGE_BUCKET_NAME` | Where uploaded images are stored |
-| `PREDICTIONS_TABLE_NAME` | DynamoDB table for prediction logs |
+It uses `tests/images_trash/trash1.png` and the `TRASH_API_URL` you configure.
 
-You do **not** need to configure these manually.
+1. Make sure `.env` in the repo root has your classify endpoint, following the .env.example guide.
 
-An `.env.example` file is included for local smoke tests (optional).
-
----
-
-## 5. Smoke Test (Optional, Recommended)
-
-After deploying the backend, you can verify the Lambda works before opening the UI.
-
-### 5.1 Run the smoke test script
-
-From the project root in **Git Bash**:
+2. From the repo root in Git Bash:
 
 ```bash
 chmod +x scripts/smoke_test.sh
 ./scripts/smoke_test.sh
 ```
 
-This script:
+### 5. Demo Suite (all curated test images)
 
-Sends a sample image to your Lambda Function URL
+The demo suite sends **every curated image** in the repo to the classifier API and verifies expected behavior for each category.
 
-Checks for a valid JSON prediction
+#### Categories checked
 
-Confirms the backend is reachable and healthy
+| Folder | Expected behavior |
+|--------|-------------------|
+| `tests/images_trash/` | Label contains “trash”, `flagged_low_conf == false` |
+| `tests/images_recycle/` | Label contains “recycle”, `flagged_low_conf == false` |
+| `tests/images_compost/` | Label contains “compost”, `flagged_low_conf == false` |
+| `tests/images_low_confidence/` | Any label allowed, **must** have `flagged_low_conf == true` |
+| `tests/images_failing_large_image/` | Request expected to fail safely (non-200 or `{"error": ...}`) |
 
-If successful, the script prints a clear pass message.
+This suite provides clear demo evidence that the model, the low-confidence guardrail, and the safe-failure logic all work as intended.
+
+---
+
+#### Prerequisites
+
+Install the only client dependency once:
+
+```bash
+pip install requests
+```
+
+Run the full demo suite
+
+From the repo root:
+
+```bash
+py -3 scripts/demo_suite.py
+```
+
+or:
+
+```bash
+python3 scripts/demo_suite.py
+```
 
 ### 6. Frontend Setup
 
