@@ -2,31 +2,52 @@
 Trash Sorter ML Web App
 
 The system must avoid duplicate S3 uploads and inconsistent metadata when clients retry.  
-All images are stored for **30 days**; low-confidence images are additionally flagged.
+All images are stored for **30 days**; low-confidence predictions are additionally flagged.
 
 ---
 
-# 1. Where Idempotency Matters
+## 1. Where Idempotency Matters
 
 - S3 writes for image storage (all images)  
-- Adding metadata for low-confidence images  
-- Logging for both request path and model output  
-- Retrying classify endpoint due to timeouts  
+- Writing prediction metadata into DynamoDB  
+- Logging for request path and model output  
+- Retrying the `/classify` endpoint due to timeouts or transient errors  
 
 ---
 
-# 2. Request ID Strategy
+## 2. Request ID Strategy
 
-Each classification action receives a **UUIDv4 request_id** generated in the frontend:
+We treat the DynamoDB primary key `id` as the **request_id**.
 
-X-Request-ID: 88521276-e4be-4c1d-a35c-e2d126419d78
+- The backend computes:
 
+```text
+  request_id = sha256(image_bytes)
+```
 
-Lambda uses request_id for:
-- S3 object key:  
-  `images/{date}/{request_id}.jpg`
-- Logging correlation  
-- Ensuring retries update the same object (overwrite-safe)
+This value is used as:
+- `id` in DynamoDB
+- Part of the S3 key
+- `request_id` field in logs and API responses
+
+There is no separate `request_id` column in DynamoDB; `id` is the canonical request identifier.
+
+S3 key pattern
+
+`uploads/{request_id}.jpg`
+
+DynamoDB item (simplified)
+
+```json
+{
+  "id": "<request_id>",
+  "timestamp": 1700000000000,
+  "label": "trash",
+  "confidence": 0.98,
+  "flagged_low_conf": false,
+  "s3_key": "uploads/<request_id>.jpg"
+}
+```
 
 ---
 

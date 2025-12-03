@@ -1,10 +1,11 @@
 import os
 import json
 import base64
-import uuid
 from io import BytesIO
 from decimal import Decimal
 import time
+import hashlib
+import logging
 
 import boto3
 from PIL import Image
@@ -17,7 +18,9 @@ s3 = boto3.client("s3")
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(DDB_TABLE_NAME)
 
-# Globals for model
+logger = logging.getLogger()
+logger.setLevel(logging.INFO)
+
 INTERPRETER = None
 INPUT_DETAILS = None
 OUTPUT_DETAILS = None
@@ -32,7 +35,7 @@ def _load_model():
 
     os.chdir("/tmp")
 
-    import numpy as np  # noqa: F401
+    import numpy as np
     from tflite_runtime.interpreter import Interpreter
 
     model_path = os.path.join("/var/task", "model.tflite")
@@ -88,8 +91,9 @@ def lambda_handler(event, context):
 
     image_bytes = base64.b64decode(image_b64)
 
-    item_id = str(uuid.uuid4())
-    s3_key = f"uploads/{item_id}.jpg"
+    # hashing preserves idempotency
+    request_id = hashlib.sha256(image_bytes).hexdigest()
+    s3_key = f"uploads/{request_id}.jpg"
 
     s3.put_object(Bucket=S3_BUCKET_NAME, Key=s3_key, Body=image_bytes)
 
@@ -101,8 +105,8 @@ def lambda_handler(event, context):
 
     table.put_item(
         Item={
-            "id": item_id,
-            "timestamp": ts_ddb, 
+            "id": request_id,
+            "timestamp": ts_ddb,
             "label": label,
             "confidence": Decimal(str(confidence)),
             "flagged_low_conf": flagged_low_conf,
@@ -110,11 +114,21 @@ def lambda_handler(event, context):
         }
     )
 
+    logger.info(json.dumps({
+        "event": "classification_stored",
+        "id": request_id,
+        "s3_key": s3_key,
+        "label": label,
+        "confidence": confidence,
+        "flagged_low_conf": flagged_low_conf,
+        "timestamp_ms": ts_num,
+    }))
+
     return {
         "statusCode": 200,
         "body": json.dumps(
             {
-                "id": item_id,
+                "id": request_id,
                 "timestamp": ts_num,
                 "label": label,
                 "confidence": confidence,
