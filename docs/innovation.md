@@ -38,6 +38,13 @@ This project includes several meaningful improvements beyond the baseline requir
   - timestamp  
   No raw image data, user filenames, or personal identifiers are logged.
 
+- **Automated demo suite for reliability and correctness**  
+  A lightweight, repeatable demo suite tests the full end-to-end path using a fixed set of sample images.  
+  This verifies:
+  - model execution and correct classification across trash, recycle, and compost categories  
+  - correct low-confidence suppression using the `flagged_low_conf` field  
+  - enforcement of the image size guardrail through safe rejection of oversized uploads
+
 These enhancements work together to provide idempotency, de-identification, predictable storage behavior, and responsible ML output.
 
 ## Innovation: Graceful Degradation Under Cloud Latency
