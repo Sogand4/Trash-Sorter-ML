@@ -192,11 +192,11 @@ else
     --function-name "${LAMBDA_NAME}" \
     --runtime python3.11 \
     --role "${ROLE_ARN}" \
-    --handler handler.handler \
+    --handler handler.lambda_handler \
     --timeout 10 \
     --memory-size 512 \
     --zip-file "fileb://${ZIP_FILE}" \
-    --environment "Variables={IMAGE_BUCKET_NAME=${BUCKET_NAME},PREDICTIONS_TABLE_NAME=${TABLE_NAME}}" \
+    --environment "Variables={S3_BUCKET_NAME=${BUCKET_NAME},DDB_TABLE_NAME=${TABLE_NAME},CONFIDENCE_THRESHOLD=0.6}" \
     --region "${AWS_REGION}" >/dev/null
 fi
 
