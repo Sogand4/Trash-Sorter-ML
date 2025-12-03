@@ -1,10 +1,7 @@
-# Kill Switches & Back-Pressure Controls  
-Trash Sorter ML Web App
+# Kill Switches & Back-Pressure Controls
 
 This document defines operational safety mechanisms to protect reliability *and* cost.  
 These controls prevent runaway S3 storage, Lambda execution storms, and model-driven low-confidence floods.
-
----
 
 # 1. Back-Pressure Controls
 
@@ -23,8 +20,6 @@ These controls prevent runaway S3 storage, Lambda execution storms, and model-dr
 - Caps cost during traffic bursts  
 - Forces queued requests to fail fast (predictable behaviour > runaway scaling)
 
----
-
 # 2. Kill Switches
 
 ## 2.1 Storage Kill Switch  
@@ -38,8 +33,6 @@ These controls prevent runaway S3 storage, Lambda execution storms, and model-dr
 - Env variable `DISABLE_IMAGE_STORAGE=true`  
 - Or triggered manually during surge incident
 
----
-
 ## 2.2 Model Safe Mode  
 **Purpose:** Protect reliability when model is unstable or expensive.
 
@@ -51,17 +44,12 @@ These controls prevent runaway S3 storage, Lambda execution storms, and model-dr
 **Activation:**  
 - Env variable `MODEL_SAFE_MODE=true`  
 
----
-
 ## 2.3 Low-Confidence Flood Protection  
-If low-confidence rate exceeds threshold (e.g., 40 percent in 5 minutes):
 
-Actions:
+If low-confidence rate exceeds threshold:
 1. Activate **model-safe-mode**  
 2. Alert in CloudWatch  
 3. Investigate model file, threshold, or input distribution
-
----
 
 # 3. Clause → Control → Test Mapping
 
@@ -69,10 +57,4 @@ Actions:
 |--------|---------|------|
 | System must remain cost-safe during surges | Storage kill switch | `test_storage_kill_switch` |
 | System must not crash under model instability | Model-safe-mode | `test_model_safe_mode_enabled` |
-| Excessive low-confidence must trigger safe state | Spike threshold | `test_low_confidence_spike_threshold` |
-
----
-
-# 4. Summary
-
-Kill switches and back-pressure mechanisms guarantee that unexpected load or model issues result in **safe, predictable, low-cost behaviour**, without harming user experience.
+| Excessive low-confidence must trigger safe state | Spike threshold | `test_low_confidence_spike_triggers_safe_state` |
