@@ -1,155 +1,136 @@
 # Reliability Evidence — Load & Chaos Test Notes  
 Trash Sorter ML Web App
 
-This document summarizes the load tests, chaos experiments, expected behaviours, and reliability conclusions for the Trash Sorter service.
+This document summarizes load tests, chaos experiments, and expected behaviours.  
+All images uploaded to the system are stored for **30 days**, and only low-confidence images receive a special metadata flag.
 
 ---
 
 # 1. Scope
 
-These tests focus on the reliability of the main user-facing path:
+These tests target reliability of the end-to-end image classification path:
 
-User → API Gateway → Lambda (model inference) → S3 (low-confidence storage)
+User → API Gateway → Lambda → S3 (30-day storage)
 
-These components directly affect:  
-1) Response correctness  
-2) System stability under load  
-3) 30-day deletion guarantees
+Focus areas:
+- Latency and error rate under load  
+- Behaviour when S3 or Lambda partially fail  
+- Correct 30-day storage behaviour (all images retained; low-confidence flagged)  
 
 ---
 
 # 2. Load Testing Strategy
 
-The goal is not to benchmark the Lambda model like a production SRE team, but to validate **baseline stability**, **latency bounds**, and **predictable degradation**.
+Goal: Validate *baseline system stability* and *predictable degradation*, not production benchmarking.
 
-### 2.1 Tooling
-- Locust or k6 (local laptop run)
-- A small fixed batch of sample images (easy, medium, confusing)
+### Test tooling
+- Locust or k6 (local laptop)
+- Small fixed dataset of “clear”, “medium”, and “confusing” images
 
-### 2.2 Metrics measured
-- HTTP status codes  
-- p50 / p90 / p95 latency (API Gateway + Lambda)  
-- Lambda concurrency usage  
-- S3 object count for low-confidence images  
+### Metrics recorded
+- HTTP 2xx/4xx/5xx counts  
+- Latency distribution (p50, p90, p95)  
+- Lambda concurrency  
+- S3 object presence + metadata (`low_confidence=true/false`)  
 
-### 2.3 Test Scenarios
+---
 
-#### **Load Scenario L1**
+# 3. Load Test Scenarios
+
+## Scenario L1 — Light throughput
 
 1–2 requests/sec for 5 minutes
-Mix of clear + confusing images
+Inputs: mixed clarity
 
-**Expected:**  
-- No Lambda errors  
-- p95 latency < 2 seconds  
-- Low-confidence images stored correctly  
 
-**Observed:**  
-- *Simulated placeholder until execution*  
-
----
-
-#### **Load Scenario L2**
-
-5–10 requests/sec ramp-up for 10 minutes
-
-**Expected:**  
+**Expected**
 - Error rate < 1 percent  
-- p95 latency < 2.5 seconds  
-- Concurrency remains below Lambda account limits
+- p95 < 2.5 seconds  
+- Lambda concurrency stable  
+- All images stored (regardless of confidence)  
+- Metadata correctness maintained  
 
-**Observed:**  
-- *Simulated placeholder until execution*
+**Observed**  
+- *Simulated placeholder*
 
 ---
 
-#### **Load Scenario L3 (Stress / Ceiling Test)**
+## Scenario L3 — Stress test (establish ceiling)
 
-Ramp-up until first degradation signs (timeouts or throttling)
+Increase until failures begin
 
-**Expected:**  
+
+**Expected**
 - Graceful degradation  
-- No data corruption  
-- Frontend receives clean error messages, not ambiguous hangs  
+- Clear error messages instead of hangs  
+- No corrupted or partially written S3 objects  
+- Storage behaviour unchanged: all images retained 30 days  
 
-**Observed:**  
-- *Simulated placeholder until execution*
-
----
-
-# 3. Chaos Experiments
-
-These experiments validate predictable behaviour when dependencies fail.
-
-A template identical to Project 3’s chaos log structure is used.
+**Observed**  
+- *Simulated placeholder*
 
 ---
 
-## Experiment C1 — S3 Low-Confidence Bucket Access Failure
+# 4. Chaos Experiments
+
+## C1 — S3 write failure
 
 **Scenario:**  
-Temporarily remove the Lambda's PutObject permission to the low-confidence bucket.
+Remove PutObject permission temporarily.
 
 **Expected:**  
-- Classification still returns a user-facing result  
-- System falls back to a conservative UI message  
-- Lambda logs contain S3 AccessDenied with full context  
-- No crash or retry storm  
-
-**Observed:**  
-- *Simulated, to be validated in future run*
-
-**Follow-up:**  
-- Add clearer logging around S3 failures
-
----
-
-## Experiment C2 — Lambda Timeout / Slow Model
-
-**Scenario:**  
-Set an artificially low timeout on a test Lambda version.
-
-**Expected:**  
-- API Gateway gives a clean 5xx  
-- No partial S3 writes  
-- Retry is safe due to idempotency plan  
+- Lambda returns cautionary error to frontend (not silent failure)  
+- Classification still computed  
+- No duplicate writes (idempotency)  
+- Logged S3 AccessDenied  
+- Some images may be missing during the test (acceptable for chaos exercise)  
 
 **Observed:**  
 - *Simulated*
 
-**Follow-up:**  
-- Increase default timeout to safe value (e.g., 5–7 seconds)
-
 ---
 
-## Experiment C3 — “Model Always Returns Low Confidence”
+## C2 — Lambda timeout
 
 **Scenario:**  
-Deploy a dummy model returning < 0.6 confidence for all images.
+Intentionally reduce timeout on a test Lambda version.
 
 **Expected:**  
-- System stays safe and conservative  
-- Low-confidence bucket begins filling (expected)  
-- Alerts fire if the low-confidence rate spikes abnormally  
+- API Gateway returns clean 5xx  
+- No orphaned or half-written S3 objects  
+- Retry with same request ID is safe  
 
 **Observed:**  
 - *Simulated*
 
-**Follow-up:**  
-- Document judgement threshold rationale in README
+---
+
+## C3 — Model returns 100 percent low-confidence
+
+**Scenario:**  
+Dummy model that always gives confidence < threshold.
+
+**Expected:**  
+- All images still stored for 30 days  
+- All flagged appropriately  
+- System stable, UI conservative  
+- Monitoring detects unusual spike in low-confidence distribution  
+
+**Observed:**  
+- *Simulated*
 
 ---
 
-# 4. Known Limitations
+# 5. Known Limitations
 
-- Load tests are local-only and do not emulate global traffic  
-- Full chaos automation is out of scope  
-- Single-region deployment → no multi-region failover  
+- Single-region deployment  
+- Manual chaos setup rather than automated fault injection  
+- Load testing not run from multiple geographies  
 
 ---
 
-# 5. Future Work
+# 6. Future Work
 
-- Add per-commit load smoke test  
-- Integrate a small chaos script into a pre-deploy checklist  
-- Expand metrics dashboard for p95 latency and error rates
+- Add automatic pre-deploy smoke load test  
+- Create automated chaos scripts  
+- Add object-age dashboard for verifying 30-day retention
