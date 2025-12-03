@@ -1,10 +1,7 @@
-# Idempotency Plan  
-Trash Sorter ML Web App
+# Idempotency Plan
 
 The system must avoid duplicate S3 uploads and inconsistent metadata when clients retry.  
 All images are stored for **30 days**; low-confidence predictions are additionally flagged.
-
----
 
 ## 1. Where Idempotency Matters
 
@@ -12,8 +9,6 @@ All images are stored for **30 days**; low-confidence predictions are additional
 - Writing prediction metadata into DynamoDB  
 - Logging for request path and model output  
 - Retrying the `/classify` endpoint due to timeouts or transient errors  
-
----
 
 ## 2. Request ID Strategy
 
@@ -27,82 +22,57 @@ We treat the DynamoDB primary key `id` as the **request_id**.
 
 This value is used as:
 - `id` in DynamoDB
-- Part of the S3 key
-- `request_id` field in logs and API responses
+- Part of the S3 key (`uploads/{request_id}.jpg`)
+- `id` field in logs and API responses
 
-There is no separate `request_id` column in DynamoDB; `id` is the canonical request identifier.
+## 3. Behavior Rules
 
-S3 key pattern
-
-`uploads/{request_id}.jpg`
-
-DynamoDB item (simplified)
-
-```json
-{
-  "id": "<request_id>",
-  "timestamp": 1700000000000,
-  "label": "trash",
-  "confidence": 0.98,
-  "flagged_low_conf": false,
-  "s3_key": "uploads/<request_id>.jpg"
-}
-```
+### 3.1 Same image bytes (same request_id)
+- The backend computes `request_id = sha256(image_bytes)`.
+- Same image → same hash → same `request_id`.
+- S3 key `uploads/{request_id}.jpg` is identical across retries.
+- `PutObject` overwrites the same S3 object, avoiding duplicates.
+- DynamoDB `put_item` overwrites the same item (`id = request_id`), ensuring consistent metadata.
+- All logs for retries contain the same `request_id`, making them traceable as one logical request.
 
 ---
 
-# 3. Behaviour Rules
-
-### 3.1 Same request ID + same image
-- S3 upload overwrites the object (fine: images identical)  
-- Metadata remains correct  
-- Only one logical image stored  
-
-### 3.2 Same request ID + Lambda timeout
-- Retry → same request_id → safe overwrite  
-- No double storage  
-- Logs correlated under same ID  
-
-### 3.3 New request ID
-- Treated as a fresh classification  
-- New S3 key and metadata  
-- New logs  
+### 3.2 Same image, first attempt fails or times out
+- Client retries with the same file.
+- Backend recomputes the same `request_id`.
+- S3 and DynamoDB overwrite the initial partially written attempt.
+- System preserves a single logical image and a consistent record even across multiple failed attempts.
 
 ---
 
-# 4. Low-Confidence Metadata Handling
+### 3.3 Different image bytes
+- Different bytes → different hash → different `request_id`.
+- New S3 key, new DynamoDB item, new logs.
+- Completely separate classification request.
 
-- All images stored 30 days  
-- Only low-confidence ones receive metadata flag:
+## 4. Low-Confidence Handling
 
-x-amz-meta-low-confidence: "true"
+- All images are stored for **30 days** regardless of confidence.
+- Low-confidence predictions are stored with `flagged_low_conf = true` in DynamoDB.
+- Idempotent behavior ensures:
+  - Retries overwrite the same DynamoDB row (same `id`).
+  - Confidence flag remains consistent.
+  - No duplicate flagged entries.
+  - No divergence in metadata across retries.
 
-
-Idempotency ensures:
-- On retry, metadata does not get duplicated  
-- If initial attempt wrote metadata and retry overwrites object, metadata is preserved  
-
----
-
-# 5. Clause → Control → Test Mapping
+## 5. Clause → Control → Test Mapping
 
 | Clause | Control | Test |
 |--------|---------|------|
-| Retries must not duplicate images | request_id → S3 key | `test_retry_single_image_one_object` |
-| Metadata must remain consistent | overwrite-safe PutObject | `test_metadata_stability_on_retry` |
-| Logs must correlate retries | request_id in structured logs | `test_logs_include_request_id` |
+| Retries must not duplicate images | `id = sha256(image_bytes)` creates stable S3 key | `test_retry_single_image_one_object` |
+| Metadata must remain consistent | DynamoDB item keyed by `id = request_id` overwrites on retry | `test_metadata_stability_on_retry` |
+| Logs must correlate retries | `id = request_id` included in logs and responses | `test_logs_include_request_id` |s
 
----
+## 6. Known Limitations
 
-# 6. Known Limitations
+- The system re-runs the ML model on every request, even if the uploaded image
+  is identical to one processed earlier. Idempotency ensures storage stability,
+  but there is no short-term prediction cache.
 
-- No server-side caching of responses  
-- “Overwrite-safe” behaviour assumes identical images on retry (client resubmits same file)  
-- No long-term idempotency store  
-
----
-
-# 7. Future Work
-
-- Add idempotency middleware  
-- Cache classification results for short time windows  
+- Retries are correlated through a stable `request_id`, but logs are not yet
+  shipped to a centralized log aggregator. All logs remain within CloudWatch.

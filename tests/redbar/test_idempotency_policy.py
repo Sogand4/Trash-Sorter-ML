@@ -37,19 +37,19 @@ def test_metadata_stability_on_retry():
     )
 
 
-def test_logs_include_request_id():
+def test_logs_include_id():
     """
-    Red bar: logs and responses do not include a stable request_id that
+    Red bar: logs and responses do not include a stable id that
     correlates retries and backend operations.
 
     Harm:
       Hard to debug incidents or confirm idempotency behavior from logs.
 
     Enforcement:
-      Every successful classification log line includes a 'request_id' field,
-      and the API response returns 'request_id' to the caller.
+      Every successful classification log line includes a 'id' field,
+      and the API response returns 'id' to the caller.
     """
     pytest.fail(
-        "Structured logging and responses do not guarantee a request_id field. "
+        "Structured logging and responses do not guarantee an id field. "
         "Retries cannot be reliably correlated in logs or client traces."
     )
