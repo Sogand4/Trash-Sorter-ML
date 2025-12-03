@@ -176,3 +176,5 @@ Run automated red-bar tests:
 ```bash
 python -m pytest tests/redbar
 ```
+
+See ./docs/innovation.md for information on how this project explored beyond the baseline required.

@@ -7,6 +7,11 @@ const resultEl = document.getElementById("result");
 
 let selectedFile = null;
 
+// Timeout in milliseconds for the classify request.
+// If the API does not respond in this time, the app enters a "degraded mode".
+// Can set this value to be lower for demos
+const REQUEST_TIMEOUT_MS = 5000;
+
 imageInput.addEventListener("change", () => {
   const files = imageInput.files;
   if (!files || files.length === 0) {
@@ -45,13 +50,17 @@ submitBtn.addEventListener("click", async () => {
       image_base64: cleanBase64
     };
 
-    const res = await fetch(API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
+    const res = await fetchWithTimeout(
+      API_URL,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
       },
-      body: JSON.stringify(payload)
-    });
+      REQUEST_TIMEOUT_MS
+    );
 
     const text = await res.text();
 
@@ -79,8 +88,8 @@ submitBtn.addEventListener("click", async () => {
             : "Model confidence: (not available)",
           "Please check local signage or local waste guidelines.",
           "",
-          "Raw response:",
-          JSON.stringify(data, null, 2)
+          // "Raw response (for debugging):",
+          // JSON.stringify(data, null, 2)
         ];
         resultEl.textContent = lines.join("\n");
       } else {
@@ -92,8 +101,8 @@ submitBtn.addEventListener("click", async () => {
             ? `Model confidence: ${confidencePct}%`
             : "Model confidence: (not available)",
           "",
-          "Raw response:",
-          JSON.stringify(data, null, 2)
+          // "Raw response (for debugging):",
+          // JSON.stringify(data, null, 2)
         ];
         resultEl.textContent = lines.join("\n");
       }
@@ -103,8 +112,23 @@ submitBtn.addEventListener("click", async () => {
     }
   } catch (err) {
     console.error(err);
-    statusEl.textContent = "Error calling API. See console for details.";
-    resultEl.textContent = String(err);
+
+    if (err && err.name === "AbortError") {
+      statusEl.textContent =
+        "The classification service is currently slow or unavailable (request timed out).";
+      resultEl.textContent = [
+        "Degraded mode:",
+        "The cloud-based model did not respond within the configured timeout.",
+        "To avoid giving unreliable or misleading guidance when the system is unhealthy,",
+        "the app does not recommend a bin in this situation.",
+        "",
+        "Please check your local signage or waste guidelines instead,",
+        "and try again later when the service is available."
+      ].join("\n");
+    } else {
+      statusEl.textContent = "Error calling API. See console for details.";
+      resultEl.textContent = String(err);
+    }
   } finally {
     submitBtn.disabled = false;
   }
@@ -134,4 +158,19 @@ function formatJsonSafe(text) {
   } catch (e) {
     return text;
   }
+}
+
+function fetchWithTimeout(url, options, timeoutMs) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+  const wrappedOptions = {
+    ...options,
+    signal: controller.signal
+  };
+
+  return fetch(url, wrappedOptions)
+    .finally(() => {
+      clearTimeout(timeoutId);
+    });
 }
