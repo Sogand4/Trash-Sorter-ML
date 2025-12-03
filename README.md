@@ -1,158 +1,161 @@
-# Trash Classifier – Capstone Project  
-End-to-end system for classifying images as “trash” or “recycling” using a TensorFlow Lite model on AWS Lambda, with S3 + DynamoDB storage and a simple frontend demo.
+# Trash Sorter – Capstone Project  
+End-to-end ML system that classifies uploaded images as **trash**, **recycle**, or **compost** using a TensorFlow Lite model deployed on AWS Lambda.  
+All predictions and images are stored for **30 days** in S3 and DynamoDB, with low-confidence items flagged for UI warning.
 
 ---
 
 ## 1. Overview
 
-This project includes:
+This repository contains:
 
 - **Backend (AWS Lambda)**  
-  Receives an image (base64), stores it in S3, runs a TFLite model, logs results in DynamoDB, and returns prediction JSON.
+  Classifies images, stores them in S3, writes prediction logs to DynamoDB.
 
 - **Frontend (Static HTML/JS)**  
-  Lets a user upload an image and sends it to the backend API.
+  Upload an image from the browser and view model results.
 
-- **Infrastructure**  
-  S3 bucket for images, DynamoDB table for prediction logs, and a Lambda Function URL or API Gateway endpoint.
-
-All code required to run the system is included in this repository.
-
-## 2. Backend Setup (Lambda)
-
-Lambda uses **Python 3.9**, so your local machine must also package dependencies using Python 3.9.
-
-### 2.1. Environment Variables (Required)
-
-Configure these in AWS Lambda → Configuration → Environment Variables:
-
-| Key | Value |
-|----|--------|
-| `S3_BUCKET_NAME` | Your bucket name |
-| `DDB_TABLE_NAME` | Your DynamoDB table |
-| `CONFIDENCE_THRESHOLD` | Recommended: `0.99` |
-
-Nothing is hardcoded inside `handler.py`.
+- **Infrastructure (Deploy Script)**  
+  A single script that sets up:
+  - S3 bucket with 30-day lifecycle  
+  - DynamoDB table  
+  - IAM role  
+  - Lambda function  
+  - Lambda code upload  
 
 ---
 
-## 3. Deploying the Lambda
+## 2. Prerequisites
 
-### 3.1. Create Python 3.9 Virtual Environment
+You must have:
 
-```bash
-cd backend/lambda
-python3.9 -m venv venv39
-source venv39/bin/activate
-pip install --upgrade pip
-```
-
-### 3.1. Install Dependencies into package/
+- **AWS CLI** installed  
+- **Git Bash** on Windows (recommended for running the script)
+- AWS credentials configured:
 
 ```bash
-mkdir -p package
-pip install --only-binary=:all: -r requirements.txt -t package
+aws configure
 ```
 
-### 3.2. Copy Source Files Into package/
+## 3. Backend Deployment (One-Command Setup)
+
+The backend is deployed using the script:
 
 ```bash
-cp handler.py model.tflite labels.txt package/
+scripts/deploy_backend.sh
 ```
 
-### 3.3 Zip the Final Lambda Package
+### 3.1 Make the script executable
+
+Run this in Git Bash:
 
 ```bash
-cd package
-zip -r ../lambda-package.zip .
-cd ..
+chmod +x scripts/deploy_backend.sh
 ```
 
-### 3.4 Lambda Settings
+### 3.2 Deploy everything
 
-Upload lambda-package.zip to Lambda (Code tab → Upload from .zip).Lambda Settings
-Runtime: Python 3.9
-Architecture: x86_64
-Handler: handler.lambda_handler
-Memory: 128 MB
-Timeout: 25 seconds
-
-## 4. AWS Resources
-
-### 4.1. S3 Bucket (Images)
-
-Create an S3 bucket to store uploaded images: "trash-classifier-images-<unique>"
-
-
-Images will be saved under: uploads/<uuid>.jpg
-
-### 4.2. DynamoDB Table (Prediction Logs)
-
-Create a DynamoDB table to store predictions.
-
-**Table name**  
-`TrashClassifierPredictions`
-
-**Keys**  
-- Partition key: `id` — Type **String**  
-- Sort key: `timestamp` — Type **Number**
-
-**Example stored item:**
-
-```json
-{
-  "id": "7c308294-0329-4105-877f-687f7433953b",
-  "timestamp": 1764570607283,
-  "label": "0 Trash",
-  "confidence": 0.9999538660049438,
-  "flagged_low_conf": false,
-  "s3_key": "uploads/7c308294-0329-4105-877f-687f7433953b.jpg"
-}
+```bash
+./scripts/deploy_backend.sh
 ```
 
-Lambda writes data using put_item.
+The script automatically:
 
-## 5. Frontend Setup
+Creates (or reuses) the S3 bucket
 
-### 5.1. Set API URL
-Edit `frontend/app.js`:
+Applies the 30-day deletion lifecycle rule
 
-```js
-const API_URL = "https://YOUR-LAMBDA-OR-API-GATEWAY-URL";
+Creates (or reuses) the DynamoDB table
+
+Creates (or reuses) the Lambda IAM role
+
+Builds lambda-package.zip
+
+Uploads and updates your Lambda function code
+
+After completion, the console will print:
+s
+```bash
+Lambda:   trash-sorter-classify
+Bucket:   trash-sorter-images-1
+Table:    TrashSorterPredictions
 ```
 
-Use either your Lambda Function URL or API Gateway URL.
+## 4. Backend Environment Variables
 
-6.2. Run Locally
+The deployment script automatically sets the required Lambda environment variables:
+
+| Variable | Purpose |
+|---------|----------|
+| `IMAGE_BUCKET_NAME` | Where uploaded images are stored |
+| `PREDICTIONS_TABLE_NAME` | DynamoDB table for prediction logs |
+
+You do **not** need to configure these manually.
+
+An `.env.example` file is included for local smoke tests (optional).
+
+---
+
+## 5. Smoke Test (Optional, Recommended)
+
+After deploying the backend, you can verify the Lambda works before opening the UI.
+
+### 5.1 Run the smoke test script
+
+From the project root in **Git Bash**:
+
+```bash
+chmod +x scripts/smoke_test.sh
+./scripts/smoke_test.sh
+```
+
+This script:
+
+Sends a sample image to your Lambda Function URL
+
+Checks for a valid JSON prediction
+
+Confirms the backend is reachable and healthy
+
+If successful, the script prints a clear pass message.
+
+### 6. Frontend Setup
+
+To run the frontend locally:
 
 ```bash
 cd frontend
 python -m http.server 8000
 ```
 
-Open:
+Visit:
 
 ```bash
 http://localhost:8000
 ```
 
-Upload an image and click “Send to API”.
+Configure your backend endpoint in frontend/app.js:
 
-## 6. Red-bar Tests
+```bash
+const API_URL = "YOUR-LAMBDA-FUNCTION-URL";
+```
 
-## Red-bar tests
+Upload any image to view the predicted classification and confidence score.
 
-Red-bar tests encode the system’s critical policies (deletion, residency, confidence handling, and external sinks).
+### 7. Red-Bar Tests
 
-They live in:
+Critical policies (deletion, residency, confidence handling, and no external sinks) are captured under:
 
-- `tests/redbar/test_s3_deletion_policy.py`
-- `tests/redbar/test_data_residency_policy.py`
-- `tests/redbar/test_confidence_filter_policy.py`
-- `tests/redbar/test_no_external_sinks_policy.py`
-- `tests/redbar/test_ui_flagged_behavior.md` (manual UI scenario)
+```bash
+tests/redbar/
+  test_s3_deletion_policy.py
+  test_data_residency_policy.py
+  test_confidence_filter_policy.py
+  test_no_external_sinks_policy.py
+  test_ui_flagged_behavior.md   # manual scenario
+```
 
-To run the automated red-bar tests:
+Run automated red-bar tests:
 
 ```bash
 python -m pytest tests/redbar
+```
