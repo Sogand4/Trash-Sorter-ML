@@ -7,27 +7,34 @@ Accepted
 The system needs to perform image classification on demand with unpredictable traffic patterns. The solution must be inexpensive, simple to maintain, and capable of running a Teachable Machine model exported as TensorFlow Lite.
 
 Options considered:
-1. **EC2 instance running a full Python server**
-2. **Containerized inference on ECS/Fargate**
-3. **Serverless inference using AWS Lambda with a TF Lite model**
+1. EC2 instance running a full Python server  
+2. Containerized inference on ECS/Fargate  
+3. Serverless inference using AWS Lambda with a TF Lite model  
 
 ## Decision
-We run inference entirely on AWS Lambda using a TensorFlow Lite model packaged with the function. API Gateway invokes the Lambda through a simple `/classify` endpoint.
+Inference runs entirely on AWS Lambda using a TensorFlow Lite model packaged with the function.  
+API Gateway invokes the Lambda through a simple `/classify` endpoint.
+
+All inference, storage, and logging occur **within a single AWS region** to meet data residency requirements.
 
 ## Rationale
-- Pay-per-request matches the variable traffic pattern
-- Lambda removes the need for managing servers or autoscaling groups
-- Cold start time is acceptable because the TF Lite model is lightweight
-- Simplifies deployment for a student capstone
-- Strong built-in IAM isolation for privacy and region constraints
+- Pay-per-request matches variable traffic patterns  
+- Lambda removes the need for managing servers or autoscaling groups  
+- Cold start time is acceptable for a lightweight TF Lite model  
+- Strong IAM boundary simplifies privacy guarantees  
+- Lambda can strip EXIF metadata before writing images to S3  
+- Fits the student's capstone constraints while maintaining auditability  
 
 ## Consequences
 **Positive**
 - Very low operational overhead and cost  
-- Easy to deploy a full region-isolated stack  
-- Simple runtime and clear auditability
+- Guarantees region isolation for inference, storage, and logs  
+- Straightforward deployment and testing  
+- Clean de-identification path (EXIF removed prior to S3 write)  
+- Supports idempotent uploads using `request_id`-derived object keys  
 
 **Negative**
 - Cold starts introduce latency spikes  
-- No GPU acceleration  
-- 250–500 MB package size limit restricts future model size
+- No GPU acceleration for larger future models  
+- 250–500 MB Lambda package size limits future model complexity  
+- Requires careful IAM scoping to prevent unauthorized S3/DynamoDB access  
