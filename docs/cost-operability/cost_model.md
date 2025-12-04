@@ -1,6 +1,6 @@
 # Cost Model  
 
-This document models expected AWS costs under idle, steady, and surge conditions, and defines cost guardrails that ensure predictable, student appropriate spending.  
+This document models expected AWS costs under idle, steady, and surge conditions, and defines cost guardrails that ensure predictable spending.  
 
 All images are stored for 30 days in S3.
 
