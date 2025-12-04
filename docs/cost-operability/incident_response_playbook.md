@@ -1,9 +1,6 @@
-# Incident Response Playbook  
-Trash Sorter ML Web App
+# Incident Response Playbook
 
 A concise, high-quality guide for triaging and resolving operational incidents related to cost, load, or model behaviour.
-
----
 
 # 1. Severity Levels
 
@@ -12,8 +9,6 @@ A concise, high-quality guide for triaging and resolving operational incidents r
 | SEV-1 | Major cost surge, runaway storage, concurrency exhaustion, or model failure likely to harm budget |
 | SEV-2 | Moderate cost increase or storage anomaly with no outage |
 | SEV-3 | Minor anomaly, safe to monitor |
-
----
 
 # 2. SEV-1 Response (Immediate Action)
 
@@ -29,9 +24,7 @@ A concise, high-quality guide for triaging and resolving operational incidents r
 3. Pause deployments  
 4. Sample logs for anomalies  
 5. Identify root cause: traffic spike? corrupted model? large inputs?  
-6. Document incident in `ops/log.md`
-
----
+6. Document incident
 
 # 3. SEV-2 Response (Investigate but not urgent)
 
@@ -47,8 +40,6 @@ A concise, high-quality guide for triaging and resolving operational incidents r
 4. Consider temporarily enabling kill switches  
 5. Record findings  
 
----
-
 # 4. SEV-3 Response (Monitor)
 
 ### Trigger Examples
@@ -59,42 +50,17 @@ A concise, high-quality guide for triaging and resolving operational incidents r
 - Add metrics to dashboard  
 - Check again in 24 hours  
 
----
-
 # 5. Root Cause Analysis Template
 
 After any incident:
 
-Incident ID:
+Document the incident ID, date/time, severity, summary, immediate actions taken, root cause, corrective action, and preventive follow-up.
 
-
-Date/Time:
-
-Severity:
-
-Summary:
-
-Immediate Actions Taken:
-
-Root Cause:
-
-Corrective Action:
-
-Preventive Follow-up:
-
-
----
 
 # 6. Clause → Control → Test Mapping
 
 | Clause | Control | Test |
 |--------|---------|------|
-| Cost anomalies must trigger safe state | Kill switches | `test_kill_switch_activation` |
-| Traffic surges must not cause runaway spend | Back-pressure | `test_concurrency_cap_defined` |
-| Low-confidence spikes must be caught | Monitoring + spike threshold | `test_low_confidence_spike_threshold` |
-
----
-
-# 7. Summary
-
-This playbook ensures that any cost, load, or behaviour anomaly is handled quickly, safely, and predictably with clear operator actions and documented follow-up.
+| Cost anomalies must trigger safe state | Kill switches | `test_kill_switch_activation_runbook` |
+| Traffic surges must not cause runaway spend | Back-pressure | `test_traffic_surge_backpressure_documented` |
+| Low-confidence spikes must be caught | Monitoring + spike threshold | `test_low_confidence_spike_incident_runbook` |
