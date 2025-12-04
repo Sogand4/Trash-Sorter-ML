@@ -38,7 +38,7 @@ Classifies an uploaded waste item into one of three classes: `trash`, `recycle`,
 | `image` | File (JPEG/PNG) | Yes | The waste item image to classify |
 | `region` | String | No | Optional hint specifying intended region (e.g., `"ca-central-1"`) |
 
-#### Example (cURL)
+#### Example
 
 ```bash
 curl -X POST "http://localhost:8000/api/v1/classify" \
@@ -134,13 +134,13 @@ Behavior for low-confidence responses:
 
 The backend stores two forms of data:
 
-1. Raw image bytes (only when `flagged = true`) — stored temporarily in S3.
+1. Raw image bytes (for all requests) — stored temporarily in S3.
 2. Prediction metadata in DynamoDB.
 
 ### 3.1 S3 Image Storage Schema
 
 - **Bucket pattern:** `trash-sorter-images-<region>`
-- **Object key format:** `<request_id>.jpg`
+- **Object key format:** `uploads/<id>.jpg` where `id` is the SHA-256 hash of the image bytes
 
 Object metadata stored with each object:
 
@@ -163,7 +163,7 @@ Item schema:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `request_id` | string | Unique request ID (UUID) |
+| `id` | string | Unique image identifier (SHA-256 hash of the image bytes) |
 | `label` | string | Predicted class |
 | `confidence` | number | Model confidence |
 | `flagged_low_conf` | boolean | `true` if below the confidence threshold (e.g., 0.6) |
@@ -191,7 +191,8 @@ Example item:
 - DynamoDB metadata does not contain raw image bytes.
 - All timestamps are UTC ISO-8601.
 - Clients should treat `flagged = true` as “check signage instead of automatic recommendation.”
-- For data residency and latency, keep API Gateway, Lambda, S3, and DynamoDB in the same AWS region.x 
+- For data residency and latency, keep API Gateway, Lambda, S3, and DynamoDB in the same AWS region.
+- Internally, anonymized aggregate stats may be computed from DynamoDB metadata for optional weekly insights; no raw images or per-user identifiers are exposed in those reports.
 
 ## 5. Future Extensions (non-breaking)
 
