@@ -1,3 +1,4 @@
+// Replace with your own API Gateway URL for /classify
 const API_URL = "https://4i61uya1dg.execute-api.ca-central-1.amazonaws.com/classify";
 
 const imageInput = document.getElementById("imageInput");
