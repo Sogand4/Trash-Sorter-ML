@@ -1,20 +1,41 @@
 import pytest
 
+import os
+from datetime import datetime, timezone, timedelta
+
+import pytest
+
+import boto3
+from botocore.exceptions import ClientError
+
+# Replace with your actual bucket name
+bucket_name = "trash-sorter-images-1"
 
 def test_s3_deletion_within_30_days():
-    """
-    Red bar: user images remain in the S3 image bucket longer than 30 days.
+    s3 = boto3.client("s3")
 
-    Harm:
-      Expands the surveillance surface and contradicts the promised retention policy.
+    try:
+        paginator = s3.get_paginator("list_objects_v2")
+        page_iterator = paginator.paginate(Bucket=bucket_name)
+    except ClientError as e:
+        pytest.fail(f"Failed to list objects for bucket {bucket_name}: {e}")
 
-    Enforcement:
-      Single S3 image bucket with a lifecycle rule that expires all objects in ≤ 30 days.
-    """
-    pytest.fail(
-        "S3 lifecycle policy for image bucket is not verified. "
-        "Images may be retained longer than 30 days."
-    )
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(days=30)
+
+    too_old_keys: list[str] = []
+
+    for page in page_iterator:
+        contents = page.get("Contents", [])
+        for obj in contents:
+            last_modified = obj["LastModified"]
+            key = obj["Key"]
+            if last_modified < cutoff:
+                too_old_keys.append(key)
+
+    assert (
+        len(too_old_keys) == 0
+    ), f"Found S3 objects older than 30 days in {bucket_name}: {too_old_keys}"
 
 
 def test_data_residency_single_region():
