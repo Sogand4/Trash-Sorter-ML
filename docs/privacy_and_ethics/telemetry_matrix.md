@@ -1,9 +1,5 @@
 # Telemetry Matrix
 
-This document specifies the telemetry collected by the Trash Sorter ML Web App, its purpose, how it is aggregated, and its privacy trade-offs. It includes both the system telemetry overview and a telemetry decision matrix to justify what we keep and why.
-
----
-
 # 1. Telemetry Overview (Clause-Aligned)
 
 | Metric | Source | Related clause | Aggregation | Alert condition | Purpose |
@@ -11,24 +7,19 @@ This document specifies the telemetry collected by the Trash Sorter ML Web App, 
 | Count of S3 objects older than 30 days | S3 list-objects (script or Lambda) | Clause 1 – deletion within 30 days | Daily count | > 0 objects | Detects lifecycle failures or over-retention. |
 | Percentage of low-confidence requests | Lambda/API logs | Clause 3 – low-confidence handling | Daily percentage | Sudden spike/drop | Detects model drift or incorrect threshold behavior. |
 | Inference latency (p50, p95) | CloudWatch | Performance SLO | 5-min windows | p95 > 500ms | Ensures responsiveness. |
-| Lambda error rate (5xx) | CloudWatch | Reliability | 5-min windows | > 1% | Detects inference or package regressions. |
+| Lambda internal error rate (HTTP 5xx returned by the function) | CloudWatch | Reliability | 5-min windows | > 1% | Detects inference or package regressions. |
 | Data residency compliance status | Script checking AWS regions | Clause 2 – region guarantee | Boolean | Any mismatch | Ensures region-only processing. |
 | Weekly offline accuracy per class | Offline notebook | Model bias | Weekly | Any class < target | Detects bias or degradation. |
 | UI flagged behavior correctness | Frontend test/manual | Clause 4 – conservative fallback | Per release | Fallback missing | Prevents misleading recommendations. |
-
----
+| Export k-anonymity compliance (k ≥ 20) | Export job logs or validation script | Monetization guardrail – aggregate insights only | Per export batch | Any batch with k < 20 or identifiers present | Ensures paid reports remain aggregate-only and privacy-safe. |
 
 # 2. Telemetry Decision Matrix (Value vs Privacy vs Effort)
-
-This matrix justifies each metric using the required 1–5 scoring system.
 
 **Scores:**  
 - **Value (1–5):** Importance to safety, correctness, user trust, or reliability  
 - **Invasive (1–5):** Privacy impact (1 = minimal, 5 = highly sensitive)  
 - **Effort (1–5):** Engineering cost to collect and maintain  
 - **Keep?:** Whether the metric is retained under privacy ethics
-
----
 
 ## Decision Matrix
 
@@ -40,10 +31,9 @@ This matrix justifies each metric using the required 1–5 scoring system.
 | Data residency compliance result | Ensure region-only processing | 5 | 1 | 2 | Monthly summary | Admin only | **Yes** |
 | Class-by-class offline accuracy | Detect bias or degradation | 5 | 1 | 3 | Stored in reports | Admin only | **Yes** |
 | UI flagged behavior check | Prevent misleading recommendations | 4 | 1 | 1 | Per release | Developer only | **Yes** |
-| Raw image logs | Would allow deep debugging | 2 | **5** (highly invasive) | 3 | N/A (prohibited) | None | **No** |
-| Per-user behavioral tracking | Funnel analytics | 1 | **4** | 3 | N/A | None | **No** |
-
----
+| Export k-anonymity compliance | Ensure monetization exports stay aggregate-only and anonymous | 4 | 1 | 2 | Per export batch; summary 90 days | Admin only | **Yes** |
+| Raw image logs | Would allow deep debugging | 2 | 5 | 3 | N/A | None | **No** (highly invasive) |
+| Per-user behavioral tracking | Funnel analytics | 1 | 4 | 3 | N/A | None | **No** (highly invasive) |
 
 # 3. Telemetry Discipline
 
@@ -52,7 +42,7 @@ The system follows strict telemetry discipline aligned with privacy and residenc
 1. **Minimal Collection**  
    - No raw images in logs.  
    - No user identifiers collected.  
-   - Aggregated metrics only.
+   - Aggregated metrics only, including monetization exports.
 
 2. **Region-Limited Measurements**  
    - All telemetry originates from the same AWS region as the deployment.  
@@ -60,22 +50,19 @@ The system follows strict telemetry discipline aligned with privacy and residenc
 
 3. **Ethics-Aligned Retention**  
    - Metrics about image retention (S3 age counts) do not store any image content.  
-   - CloudWatch metrics follow default short retention.
+   - CloudWatch metrics follow default short retention.  
+   - Export compliance metrics are kept at batch level only, with no per-user identifiers.
 
 4. **Bias/Model Monitoring Without User Data**  
    - Model performance is checked offline using a curated test set, not user uploads.
-
----
 
 # 4. Connection to Red-Bar Tests
 
 | Red-Bar Test | Related Metric | Clause |
 |--------------|----------------|--------|
-| `test_s3_deletion()` | Count of S3 objects older than 30 days | Clause 1 |
-| `test_data_residency()` | Residency compliance | Clause 2 |
-| `test_low_confidence_flagging()` | Percent low-confidence and correctness of `flagged_low_conf` | Clause 3 |
-| `test_ui_flagged_behavior()` | UI flagged behavior check | Clause 4 |
-| `test_no_external_sinks()` | Invasive=5 metrics (should be absent) | Ethics guardrail |
-
-Red-bar tests ensure guardrails are not silently broken.  
-Telemetry ensures guardrails continue to work over time.
+| `test_s3_deletion_within_30_days()` | Count of S3 objects older than 30 days | Clause 1 |
+| `test_data_residency_single_region()` | Residency compliance | Clause 2 |
+| `test_low_confidence_flagging_persisted()` | Percent low-confidence and correctness of `flagged_low_conf` | Clause 3 |
+| `test_ui_flagged_behavior_contract()` | UI flagged behavior check | Clause 4 |
+| `test_no_external_sinks_for_images()` | Invasive=5 metrics (should be absent) | Ethics guardrail |
+| `test_export_k_anonymity_threshold()` | Export k-anonymity compliance metric | Monetization guardrail – aggregate insights only |
