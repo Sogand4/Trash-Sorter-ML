@@ -17,18 +17,28 @@ Options considered:
 4. Automatically adjust the confidence threshold over time  
 
 ## Decision
-We use a fixed confidence threshold of 0.6 at inference time.
 
-For **all** uploaded images:
-- Store the raw pixel data (with EXIF/metadata removed)
-- Save to a region-local S3 bucket governed by a **30-day lifecycle rule**
+We use a fixed confidence threshold of 0.6 at inference time (driven by the
+`CONFIDENCE_THRESHOLD` environment variable, defaulting to `0.6`).
+
+For *requests where `no_store` is not set or is `false`:
+
+- Store the raw image bytes as received from the client.
+- Save to a region-local S3 bucket governed by a 30-day lifecycle rule.
+
+For requests where `no_store = true:
+
+- The image is not written to S3.
+- The prediction metadata is still logged in DynamoDB.
 
 For low-confidence predictions (`confidence < 0.6`):
-- Lambda flags the prediction (`flagged = true`)
-- API returns a conservative fallback to the user
-- DynamoDB logs `flagged_low_conf = true` for offline analysis
 
-The production system **does not** auto-tune the threshold; offline review and retraining occur manually.
+- Lambda flags the prediction (`flagged_low_conf = true`).
+- API returns a conservative fallback to the user.
+- DynamoDB logs `flagged_low_conf = true` for offline analysis.
+
+The production system **does not** auto-tune the threshold; offline review and
+retraining occur manually.
 
 ## Rationale
 - Fixed threshold ensures auditability and avoids unstable behavior  
@@ -49,6 +59,13 @@ The production system **does not** auto-tune the threshold; offline review and r
 - 30-day window may not be long enough for some error investigations
 - Borderline items may trigger fallback more often
 
-## Notes on De-Identification
-- Only pixel data is stored; all EXIF and embedded metadata are stripped  
-- DynamoDB logs prediction metadata only (no user identifiers)
+### Notes on De-Identification
+- Lambda does no modify or strip EXIF/embedded metadata; it stores the
+  image bytes exactly as provided by the client for requests where `no_store`
+  is `false`.
+- DynamoDB logs prediction metadata only (no user identifiers, no raw image
+  bytes).
+
+If stronger de-identification guarantees are required, a future iteration
+should explicitly strip EXIF and other embedded metadata in the Lambda handler
+before the `put_object` call.

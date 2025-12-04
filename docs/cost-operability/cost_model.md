@@ -1,8 +1,11 @@
 # Cost Model  
 
-This document models expected AWS costs under idle, steady, and surge conditions, and defines cost guardrails that ensure predictable spending.  
+This document models expected AWS costs under idle, steady, and surge
+conditions, and defines cost guardrails that ensure predictable spending.
 
-All images are stored for 30 days in S3.
+All cost examples below assume the **worst case** where every request sets
+`no_store = false`, so that each classification stores an image in S3 for
+30 days.
 
 Region: `ca-central-1` (Canada Central)  
 Lambda config: `128 MB`, average `1500 ms` per request

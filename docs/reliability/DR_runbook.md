@@ -1,12 +1,11 @@
 # Disaster Recovery & Operations Runbook
 
-All images uploaded to the system are stored for 30 days.  
+For requests where `no_store` is `false` (or omitted), images uploaded to the
+system are stored in S3 for 30 days under a lifecycle rule.  
 Low-confidence predictions are flagged using metadata in DynamoDB.
 
-This runbook describes global disaster-recovery rules and detailed response
-steps for common operational failures.
-
----
+Requests with `no_store = true` do not create S3 objects, but their prediction
+metadata is still recorded.
 
 # 1. Components
 
@@ -15,9 +14,7 @@ steps for common operational failures.
 - S3 image bucket (30-day TTL for all objects)  
 - DynamoDB prediction log  
 - IAM roles  
-- Frontend application  
-
----
+- Frontend application
 
 # 2. Global DR Rule — Safe Degradation Mode
 
@@ -113,9 +110,7 @@ This preserves idempotent behavior after DR.
 1. Acknowledge single-region limitation  
 2. Pause deployments  
 3. Document downtime window  
-4. (Future) plan multi-region resilience  
-
----
+4. (Future) plan multi-region resilience 
 
 # 10. Routine Operations Checklist
 

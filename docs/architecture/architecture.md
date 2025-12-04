@@ -37,10 +37,14 @@ This document describes the high-level architecture of the Trash Sorter ML Web A
   - Sets `flagged_low_conf = true` in the response body so the frontend can show a conservative fallback.
 
 ### S3 (Image Storage)
-- Stores images used for inference only for requests that do not opt out (`no_store !== true`).
-- Object keys follow the pattern `uploads/<id>.jpg` where `<id>` is the SHA-256 hash of the image bytes.
+- Stores images used for inference **only** for requests that do not opt out
+  (`no_store !== true`).
+- Object keys follow the pattern `uploads/<id>.jpg` where `<id>` is the
+  SHA-256 hash of the image bytes.
 - Enforced with a 30-day lifecycle deletion policy.
 - Bucket is private and region-specific.
+- The current Lambda implementation writes the image bytes exactly as received;
+  it does **not** strip EXIF or other embedded metadata.
 
 ### DynamoDB (Prediction Logs)
 - Stores lightweight metadata:

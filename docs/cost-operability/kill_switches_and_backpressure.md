@@ -33,16 +33,20 @@ These controls prevent runaway S3 storage, Lambda execution storms, and model-dr
 - Env variable `DISABLE_IMAGE_STORAGE=true`  
 - Or triggered manually during surge incident
 
+> Note: This storage kill switch is **not implemented in the current handler**.
+
 ## 2.2 Model Safe Mode  
 **Purpose:** Protect reliability when model is unstable or expensive.
 
 **Behaviour:**  
 - Model not invoked  
 - All requests return low-confidence conservative message  
-- No S3 metadata beyond base object
+- No S3 writes for images beyond minimal metadata.
 
 **Activation:**  
-- Env variable `MODEL_SAFE_MODE=true`  
+- Env variable `MODEL_SAFE_MODE=true` 
+
+> Note: This switch is **not yet wired into the current Lambda handler**.
 
 ## 2.3 Low-Confidence Flood Protection  
 

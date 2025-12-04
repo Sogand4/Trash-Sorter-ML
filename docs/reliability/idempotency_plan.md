@@ -1,7 +1,12 @@
 # Idempotency Plan
 
-The system must avoid duplicate S3 uploads and inconsistent metadata when clients retry.  
-All images are stored for **30 days**; low-confidence predictions are additionally flagged.
+The system must avoid duplicate S3 uploads and inconsistent metadata when
+clients retry.
+
+For requests with `no_store = false`, stored images are kept for **30 days**
+under a lifecycle rule. Low-confidence predictions are additionally flagged in
+DynamoDB. Requests with `no_store = true` skip S3 storage entirely but still
+log prediction metadata.
 
 ## 1. Where Idempotency Matters
 

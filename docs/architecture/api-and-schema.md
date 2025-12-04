@@ -121,6 +121,11 @@ Behavior for low-confidence responses:
 }
 ```
 
+Notes:
+
+The 415 and 500 structured JSON examples are design placeholders and
+are not implemented by the current handler.
+
 ## 3. Data Schemas
 
 The backend stores two forms of data:
@@ -130,21 +135,18 @@ The backend stores two forms of data:
 
 ### 3.1 S3 Image Storage Schema
 
-- **Bucket pattern:** `trash-sorter-images-<region>`
-- **Object key format:** `uploads/<id>.jpg` where `<id>` is the SHA-256 hash of the image bytes
+- **Bucket name:** configured via the `S3_BUCKET_NAME` environment variable.
+- **Object key format:** `uploads/<id>.jpg` where `<id>` is the SHA-256 hash of
+  the image bytes.
 
-Object metadata stored with each object:
+Current behavior:
 
-| Metadata Key | Example             | Description |
-|--------------|---------------------|-------------|
-| `id`         | `c1f3a6b2...`       | Image identifier (SHA-256 hash) |
-| `label`      | `recycle`           | Predicted class |
-| `confidence` | `0.6`               | Model confidence (string form in S3 metadata) |
-| `timestamp`  | `2025-03-01T12:34:56Z` | When the object was stored (UTC, ISO 8601) |
-
-- Retention: S3 lifecycle rules delete objects after 30 days.
-- De-identification: only raw pixel data is stored; EXIF and other metadata are stripped. No user identifiers are stored.
-- If a request has `no_store=true`, no S3 object is created for that image.
+- Objects are only written when `no_store` is **false** (or omitted).
+- The handler does **not** attach custom S3 metadata such as `id`, `label`,
+  or `confidence`. Those values live only in DynamoDB.
+- The image bytes are written as received from the client.
+- Retention is enforced by a 30-day S3 lifecycle rule on the bucket.
+- If `no_store = true`, no S3 object is created for that image.
 
 ### 3.2 DynamoDB Prediction Log Schema
 
@@ -179,11 +181,17 @@ Example item:
 
 ## 4. Notes for Clients & Developers
 
-- All requests store images in S3 for up to 30 days; low-confidence requests are additionally flagged in both the API response (`flagged`) and the prediction log (`flagged_low_conf`).
+- Requests where `no_store` is **false** (or omitted) store images in S3 for up
+  to 30 days; requests with `no_store = true` do not create any S3 objects.
 - DynamoDB metadata does not contain raw image bytes.
-- All timestamps are UTC ISO-8601.
-- For data residency and latency, keep API Gateway, Lambda, S3, and DynamoDB in the same AWS region.
-- Internally, anonymized aggregate stats may be computed from DynamoDB metadata for optional weekly insights; no raw images or per-user identifiers are exposed in those reports.
+- All timestamps returned by the API (for example, the `timestamp` field in
+  responses and the `timestamp` field in DynamoDB) are **milliseconds since
+  UNIX epoch**, represented as numbers.
+- For data residency and latency, keep API Gateway, Lambda, S3, and DynamoDB in
+  the same AWS region.
+- Internally, anonymized aggregate stats may be computed from DynamoDB
+  metadata for optional weekly insights; no raw images or per-user identifiers
+  are exposed in those reports.
 
 ## 5. Future Extensions (non-breaking)
 

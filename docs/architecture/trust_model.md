@@ -1,9 +1,5 @@
 # Trust Model
 
-This document defines who and what is trusted in the Trash Sorter ML Web App, how sensitive data flows through the system, and what threats are mitigated by the design.
-
----
-
 ## 1. Actors
 
 ### End User
@@ -19,7 +15,10 @@ This document defines who and what is trusted in the Trash Sorter ML Web App, ho
 ### Backend Services
 - **API Gateway**: Public entry point for `/classify`.
 - **Lambda (TF Lite inference)**: Performs classification, computes confidence, determines if the image should be flagged.
-- **S3 (Image storage)**: Stores all de-identified images for up to 30 days under a region-specific bucket.
+- **S3 (Image storage)**  
+  Stores images for up to 30 days **only** for requests where `no_store` is
+  `false` (or omitted). These objects are kept in a private, region-specific
+  bucket governed by a 30-day lifecycle rule
 - **DynamoDB (Prediction logs)**: Stores prediction metadata only (no raw images).
 - **CloudWatch**: Stores logs and metrics for monitoring and red-bar tests.
 
@@ -27,8 +26,6 @@ This document defines who and what is trusted in the Trash Sorter ML Web App, ho
 - Has IAM-based access to AWS resources.
 - May access S3 for offline retraining (only low-confidence images).
 - Responsible for audits, lifecycle configuration, and monitoring.
-
----
 
 ## 2. Assets
 
@@ -45,8 +42,6 @@ This document defines who and what is trusted in the Trash Sorter ML Web App, ho
 - **Logs and CloudWatch metrics**
 
 These assets require protection against unauthorized access, cross-region leakage, and excessive retention.
-
----
 
 ## 3. Trust Boundaries
 
@@ -73,24 +68,20 @@ IAM roles and policies restrict:
 - Admin access is protected via AWS IAM.
 - Admin privileges are not available to end users.
 
----
-
 ## 4. Data Flow (Summary)
 
 1. User uploads an image through the frontend.
 2. API Gateway forwards the request to Lambda.
 3. Lambda:
-   - Loads TF Lite model
-   - Performs inference
-   - Computes confidence
-   - De-identifies the image and writes it to S3
-   - Logs prediction metadata to DynamoDB, including whether the prediction is low-confidence (`flagged_low_conf`)
-   - Sets `flagged = true` in the response when confidence is below the threshold
+   - Loads the TF Lite model.
+   - Performs inference and computes confidence.
+   - For requests where `no_store` is not `true`, writes the image bytes as
+     received to S3 under a key derived from the SHA-256 hash.
+   - Logs prediction metadata to DynamoDB, including whether the prediction is
+     low-confidence (`flagged_low_conf`).
 4. Lambda logs prediction metadata to DynamoDB (no image bytes).
 5. CloudWatch stores logs/metrics.
 6. S3 lifecycle rules delete all stored images automatically after 30 days.
-
----
 
 ## 5. Threats and Mitigations
 
@@ -128,8 +119,6 @@ IAM roles and policies restrict:
 - Least-privilege IAM roles  
 - No hardcoded credentials  
 - All image writes restricted to a single bucket
-
----
 
 ## 6. Summary of Trust Model
 
