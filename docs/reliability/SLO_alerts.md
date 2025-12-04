@@ -1,12 +1,4 @@
-# SLOs & Alerting Configuration  
-Trash Sorter ML Web App
-
-All uploaded images (low-confidence or not) are stored for **30 days**.  
-Low-confidence images are flagged via metadata.
-
-This document defines service reliability targets and alerting rules.
-
----
+# SLOs & Alerting Configuration
 
 # 1. Core Indicators
 
@@ -16,8 +8,8 @@ We measure reliability through:
 2. Availability (success rate)  
 3. 30-day retention compliance  
 4. Low-confidence spike detection  
-
----
+5. Safe degradation during partial outages
+6. Single-region residency correctness
 
 # 2. Service Level Indicators (SLIs)
 
@@ -32,9 +24,7 @@ p95 latency for image classification requests.
 **Measurement:**  
 - API Gateway metrics  
 - Lambda duration  
-- Manual k6 run for capstone
-
----
+- Manual k6 run
 
 ## 2.2 Availability SLI
 
@@ -46,8 +36,6 @@ Percentage of successful HTTP 2xx responses.
 
 **Error budget:**  
 1 percent per 7 days.
-
----
 
 ## 2.3 30-Day Image Retention SLI
 
@@ -65,8 +53,6 @@ A red-bar script that:
 - checks their LastModified timestamps  
 - asserts all age_days ≤ 30  
 
----
-
 ## 2.4 Low-Confidence Rate Monitoring
 
 **Definition:**  
@@ -78,7 +64,30 @@ Alert if sudden spike beyond expected baseline (e.g., > 40 percent in a 10-min w
 **Purpose:**  
 Detect model degradation or input distribution drift.
 
----
+## 2.5 Safe Degradation SLI
+
+**Definition:**  
+System must fail cleanly during partial outages (S3/IAM/Lambda issues) by returning  
+`{ "error": "Service temporarily unavailable" }` and avoiding partial writes.
+
+**SLO:**  
+**100 percent of partial-outage cases must return controlled, non-misleading failures.**
+
+**Measurement:**  
+- Manual chaos test (C1–C2)  
+- DR runbook validation
+
+## 2.6 Region Residency SLI
+
+**Definition:**  
+All classification, storage, and logging occurs within the deployment region.
+
+**SLO:**  
+**100 percent region consistency** across Lambda / S3 / DynamoDB.
+
+**Measurement:**  
+- Red-bar test `test_data_residency_single_region`  
+- Manual inspection of resource ARNs  
 
 # 3. Alerts
 
@@ -90,7 +99,14 @@ Action:
 - Investigate concurrency or model issues  
 - Roll back to last good Lambda version  
 
----
+## Residency Violation
+Trigger:  
+Any resource discovered outside the declared region (e.g., cross-region writes, replication enabled).
+
+Action:
+- Block deployment  
+- Fix region configuration  
+- Re-run residency red-bar  
 
 ## High Error Rate
 Trigger:  
@@ -101,8 +117,6 @@ Action:
 - Investigate IAM/S3 issues or bad deploy  
 - Roll back if needed  
 
----
-
 ## Retention Violation
 Trigger:  
 Any S3 object older than 30 days.
@@ -112,8 +126,6 @@ Action:
 - Fix lifecycle rule  
 - Re-run retention test  
 
----
-
 ## Low-Confidence Spike
 Trigger:  
 Low-confidence rate significantly higher than baseline.
@@ -122,8 +134,6 @@ Action:
 - Check model file  
 - Roll back if necessary  
 - Run validation sample  
-
----
 
 # 4. Observability Requirements
 
@@ -143,18 +153,5 @@ Must include:
 | Availability | ≥ 99 percent | SLO |
 | Object age | ≤ 30 days | Retention rule |
 | Low-confidence rate | Alert if spike | Model safety |
-
----
-
-# 5. Known Limitations
-
-- No PagerDuty or SNS paging (academic project)  
-- Single-region dependency  
-- No auto-rollback pipeline  
-
----
-
-# 6. Future Work
-
-- Add SNS email alerts  
-- Add per-deploy automated smoke tests  
+| Safe degradation rate | 100 percent | Ensures users never see undefined behavior |
+| Region residency | 100 percent | Enforces promise that data stays in-region |
