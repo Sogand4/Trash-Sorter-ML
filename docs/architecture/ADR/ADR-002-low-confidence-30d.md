@@ -21,15 +21,18 @@ Options considered:
 We use a fixed confidence threshold of 0.6 at inference time (driven by the
 `CONFIDENCE_THRESHOLD` environment variable, defaulting to `0.6`).
 
-For *requests where `no_store` is not set or is `false`:
+For *requests where `no_store` is not set or is `false`*:
 
-- Store the raw image bytes as received from the client.
-- Save to a region-local S3 bucket governed by a 30-day lifecycle rule.
+- Lambda decodes the uploaded image, converts it to a normalized RGB
+  representation, and **re-encodes it without EXIF/embedded metadata**.
+- The EXIF-stripped bytes are saved to a region-local S3 bucket governed by a
+  30-day lifecycle rule.
 
-For requests where `no_store = true:
+For *requests where `no_store = true`*:
 
-- The image is not written to S3.
-- The prediction metadata is still logged in DynamoDB.
+- The image is **not** written to S3.
+- The prediction metadata is still logged in DynamoDB (including `no_store=true`
+  and a `null` `s3_key`).
 
 For low-confidence predictions (`confidence < 0.6`):
 
@@ -59,12 +62,8 @@ retraining occur manually.
 - 30-day window may not be long enough for some error investigations
 - Borderline items may trigger fallback more often
 
-### Notes on De-Identification
-- Lambda strips EXIF/embedded metadata and stores the image bytes for requests where `no_store`
-  is `false`.
+### Notes on De-Identifications
+- Lambda strips EXIF and other embedded metadata by re-encoding the image
+  before hashing and writing it to S3 for requests where `no_store` is `false`.
 - DynamoDB logs prediction metadata only (no user identifiers, no raw image
   bytes).
-
-If stronger de-identification guarantees are required, a future iteration
-should explicitly strip EXIF and other embedded metadata in the Lambda handler
-before the `put_object` call.

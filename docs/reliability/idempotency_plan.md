@@ -22,8 +22,11 @@ We treat the DynamoDB primary key `id` as the **request_id**.
 - The backend computes:
 
 ```text
-  request_id = sha256(image_bytes)
+  request_id = sha256(normalized_image_bytes)
 ```
+
+where normalized_image_bytes are the EXIF-stripped, re-encoded bytes that
+Lambda writes to S3.
 
 This value is used as:
 - `id` in DynamoDB
@@ -33,8 +36,9 @@ This value is used as:
 ## 3. Behavior Rules
 
 ### 3.1 Same image bytes (same request_id)
-- The backend computes `request_id = sha256(image_bytes)`.
-- Same image → same hash → same `request_id`.
+- The backend decodes and normalizes the uploaded file, strips EXIF, and
+  computes `request_id = sha256(normalized_image_bytes)`.
+- Same visual image → same normalized bytes → same `request_id`.
 - S3 key `uploads/{request_id}.jpg` is identical across retries.
 - `PutObject` overwrites the same S3 object, avoiding duplicates.
 - DynamoDB `put_item` overwrites the same item (`id = request_id`), ensuring consistent metadata.
@@ -44,7 +48,7 @@ This value is used as:
 
 ### 3.2 Same image, first attempt fails or times out
 - Client retries with the same file.
-- Backend recomputes the same `request_id`.
+- Backend performs the same normalization and hashing and recomputes the same `request_id`.
 - S3 and DynamoDB overwrite the initial partially written attempt.
 - System preserves a single logical image and a consistent record even across multiple failed attempts.
 

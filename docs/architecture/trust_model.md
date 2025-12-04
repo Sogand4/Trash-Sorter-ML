@@ -74,14 +74,16 @@ IAM roles and policies restrict:
 3. Lambda:
    - Loads the TF Lite model.
    - Performs inference and computes confidence.
-   - De-identifies the image (strips EXIF/embedded metadata by re-encoding) and writes it to S3 when `no_store` is not `true`, under a key derived from the SHA-256 hash.
+   - De-identifies the image by stripping EXIF/embedded metadata (via
+     re-encoding) and writes it to S3 when `no_store` is not `true`, under a key
+     derived from the SHA-256 hash of the normalized bytes.
    - Logs prediction metadata to DynamoDB, including whether the prediction is
-     low-confidence (`flagged_low_conf`).
-4. Lambda logs prediction metadata to DynamoDB (no image bytes).
+     low-confidence (`flagged_low_conf`), the `no_store` flag, and the `s3_key`
+     (or `null`).
+4. Lambda returns a JSON response to the frontend containing `id`, `timestamp`,
+   `label`, `confidence`, `flagged_low_conf`, and `no_store`.
 5. CloudWatch stores logs/metrics.
 6. S3 lifecycle rules delete all stored images automatically after 30 days.
-
-De-identifies the image (strips EXIF/embedded metadata by re-encoding) and writes it to S3 when
 
 ## 5. Threats and Mitigations
 
