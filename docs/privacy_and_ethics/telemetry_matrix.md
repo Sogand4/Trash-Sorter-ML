@@ -2,15 +2,15 @@
 
 # 1. Telemetry Overview (Clause-Aligned)
 
-| Metric | Source | Related clause | Aggregation | Alert condition | Purpose |
-|-------|--------|----------------|-------------|-----------------|---------|
-| Count of S3 objects older than 30 days | S3 list-objects (script or Lambda) | Clause 1 – deletion within 30 days | Daily count | > 0 objects | Detects lifecycle failures or over-retention. |
-| Percentage of low-confidence requests | Lambda/API logs | Clause 3 – low-confidence handling | Daily percentage | Sudden spike/drop | Detects model drift or incorrect threshold behavior. |
-| Inference latency (p50, p95) | CloudWatch | Performance SLO | 5-min windows | p95 > 500ms | Ensures responsiveness. |
-| Lambda internal error rate (HTTP 5xx returned by the function) | CloudWatch | Reliability | 5-min windows | > 1% | Detects inference or package regressions. |
-| Data residency compliance status | Script checking AWS regions | Clause 2 – region guarantee | Boolean | Any mismatch | Ensures region-only processing. |
-| Weekly offline accuracy per class | Offline notebook | Model bias | Weekly | Any class < target | Detects bias or degradation. |
-| UI flagged behavior correctness | Frontend test/manual | Clause 4 – conservative fallback | Per release | Fallback missing | Prevents misleading recommendations. |
+| Metric | Source | Related guardrail | Aggregation | Alert condition | Purpose |
+|-------|--------|-------------------|-------------|-----------------|---------|
+| Count of S3 objects older than 30 days | S3 list-objects (script or Lambda) | Image retention ≤ 30 days | Daily count | > 0 objects | Detects lifecycle failures or over-retention. |
+| Percentage of low-confidence requests | Lambda/API logs | Low-confidence flagging and handling | Daily percentage | Sudden spike/drop | Detects model drift or incorrect threshold behavior. |
+| Inference latency (p50, p95) | CloudWatch | Performance SLO (latency) | 5-min windows | p95 > 500ms | Ensures responsiveness. |
+| Lambda internal error rate (HTTP 5xx returned by the function) | CloudWatch | Reliability SLO (error rate) | 5-min windows | > 1% | Detects inference or package regressions. |
+| Data residency compliance status | Script checking AWS regions | Single-region residency guarantee | Boolean | Any mismatch | Ensures region-only processing. |
+| Weekly offline accuracy per class | Offline notebook | Model bias / accuracy guardrail | Weekly | Any class < target | Detects bias or degradation. |
+| UI flagged behavior correctness | Frontend test/manual | Conservative fallback in UI for low-confidence | Per release | Fallback missing | Prevents misleading recommendations. |
 | Export k-anonymity compliance (k ≥ 20) | Export job logs or validation script | Monetization guardrail – aggregate insights only | Per export batch | Any batch with k < 20 or identifiers present | Ensures paid reports remain aggregate-only and privacy-safe. |
 
 # 2. Telemetry Decision Matrix (Value vs Privacy vs Effort)
@@ -42,7 +42,7 @@ The system follows strict telemetry discipline aligned with privacy and residenc
 1. **Minimal Collection**  
    - No raw images in logs.  
    - No user identifiers collected.  
-   - Aggregated metrics only, including monetization exports.
+   - Aggregated metrics only for monetization exports.
 
 2. **Region-Limited Measurements**  
    - All telemetry originates from the same AWS region as the deployment.  
@@ -58,11 +58,11 @@ The system follows strict telemetry discipline aligned with privacy and residenc
 
 # 4. Connection to Red-Bar Tests
 
-| Red-Bar Test | Related Metric | Clause |
-|--------------|----------------|--------|
-| `test_s3_deletion_within_30_days()` | Count of S3 objects older than 30 days | Clause 1 |
-| `test_data_residency_single_region()` | Residency compliance | Clause 2 |
-| `test_low_confidence_flagging_persisted()` | Percent low-confidence and correctness of `flagged_low_conf` | Clause 3 |
-| `test_ui_flagged_behavior_contract()` | UI flagged behavior check | Clause 4 |
-| `test_no_external_sinks_for_images()` | Invasive=5 metrics (should be absent) | Ethics guardrail |
-| `test_export_k_anonymity_threshold()` | Export k-anonymity compliance metric | Monetization guardrail – aggregate insights only |
+| Red-Bar Test | Related Metric | Related guardrail |
+|--------------|----------------|-------------------|
+| `test_s3_deletion_within_30_days()` | Count of S3 objects older than 30 days | Image retention ≤ 30 days |
+| `test_data_residency_single_region()` | Data residency compliance status | Single-region residency guarantee |
+| `test_low_confidence_flagging_persisted()` | Percentage of low-confidence requests | Low-confidence flagging and handling |
+| `test_ui_flagged_behavior_contract()` | UI flagged behavior correctness | Conservative fallback in UI for low-confidence |
+| `test_no_external_sinks_for_images()` | (absence of invasive telemetry) | Ethics guardrail – no external sinks for images |
+| `test_export_k_anonymity_threshold()` | Export k-anonymity compliance | Monetization guardrail – aggregate insights only |
