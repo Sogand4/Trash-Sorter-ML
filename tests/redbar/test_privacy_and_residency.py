@@ -18,7 +18,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 S3_BUCKET_NAME = os.getenv("TRASH_S3_BUCKET_NAME", "trash-sorter-images-1")
-DDB_TABLE_NAME = os.getenv("TRASH_DDB_TABLE_NAME", "trash_sorter_predictions")
+DDB_TABLE_NAME = os.getenv("TRASH_DDB_TABLE_NAME", "TrashSorterPredictions")
 LAMBDA_FUNCTION_NAME = os.getenv("TRASH_LAMBDA_FUNCTION_NAME")
 TRASH_API_URL = os.getenv("TRASH_API_URL")
 
