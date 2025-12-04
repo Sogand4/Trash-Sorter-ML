@@ -45,9 +45,17 @@ This project includes several meaningful improvements beyond the baseline requir
   - correct low-confidence suppression using the `flagged_low_conf` field  
   - enforcement of the image size guardrail through safe rejection of oversized uploads
 
+- **EXIF stripping for every uploaded image**  
+  All images are re-encoded to a clean RGB JPEG before hashing or storage.  
+  This removes GPS, device identifiers, and all embedded metadata.
+
+- **Opt-in / Opt-out storage (`no_store`)**  
+  Users can opt out of having their images stored.  
+  When `no_store = true`, no S3 write occurs and the DynamoDB record sets `s3_key = null`.
+
 These enhancements work together to provide idempotency, de-identification, predictable storage behavior, and responsible ML output.
 
-## Innovation: Graceful Degradation Under Cloud Latency
+# Innovation: Graceful Degradation Under Cloud Latency
 
 Building on these enhancements, the project further introduces a **graceful degradation mechanism** that addresses cloud latency and partial outages in a production-oriented way.
 
