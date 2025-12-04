@@ -70,3 +70,24 @@ def test_export_schema_is_stable_and_minimal():
         "Export schema is not locked down or documented. "
         "Define a minimal schema and ensure changes require privacy review."
     )
+
+def test_export_respects_region_residency():
+    """
+    Red bar: paid exports are generated from data outside the deployment
+    region, or mix data from multiple regions without clear separation.
+
+    Harm:
+      Cross-region aggregation can violate data residency expectations and
+      confuse customers about what population their reports describe.
+
+    Enforcement:
+      The export generator must:
+        - run in the same AWS region as the deployment
+        - tag each export with its region
+        - only include records from that region in a given report
+    """
+    pytest.fail(
+        "Export region residency is not enforced or documented. "
+        "Ensure exports are generated per-region and tagged with their "
+        "AWS region, with no cross-region mixing."
+    )

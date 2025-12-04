@@ -38,6 +38,8 @@ The export generator:
 - removes all hashed IDs  
 - drops timestamps shorter than day-level granularity  
 - drops any category with fewer than **20** examples  
+- generates exports only from data stored in the same AWS region
+  (no cross-region movement, aligned with residency constraints)  
 - uses a fixed export schema:  
   `week_start`, `label_stats`, `low_conf_rate`, `sample_size`
 
@@ -47,12 +49,15 @@ The export generator:
 - no raw images or identifiers appear  
 - only aggregated metadata is exported  
 - no day-level breakdown is shown if batch size < 20 
+- export region matches the deployment region
 
 # 3. Policy Footprint
 
 ### Privacy / Data Use Disclosures
 - “Aggregate insights for paid customers are derived only from anonymized
   classification metadata. No images, filenames, or identifiers are ever used.”
+- “Aggregate reports are generated within the same region where data is stored,
+   and data is never transferred cross-region.”
 - “The free tier may show generic, non-personalized ads. Ads do not access
   uploaded images or classification metadata and do not track users.”
 
@@ -70,4 +75,5 @@ This monetization design:
 - prevents user-level profiling  
 - aligns with sustainability and education goals  
 - limits monetization to aggregate, anonymous insights  
+- preserves regional data residency for all revenue-generating exports  
 - protects future users (empty chair) by avoiding behavioral tracking
