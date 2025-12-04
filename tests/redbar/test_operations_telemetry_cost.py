@@ -69,3 +69,57 @@ def test_dr_retention_30_days_referenced():
         "DR documentation has not been checked for the 30-day retention requirement. "
         "Recovery procedures may omit re-applying lifecycle policies."
     )
+
+def test_kill_switch_activation_runbook():
+    """
+    Red bar: incident response docs do not specify when to enable kill switches.
+
+    Harm:
+      During cost spikes or anomalous behaviour, operators may hesitate or act
+      inconsistently, allowing unnecessary spend or unsafe behaviour to continue.
+
+    Enforcement:
+      Incident response playbook ties specific signals (e.g., projected bill spikes,
+      concurrency exhaustion) to activating DISABLE_IMAGE_STORAGE and/or MODEL_SAFE_MODE.
+    """
+    pytest.fail(
+        "Incident response playbook has not been checked for explicit kill-switch "
+        "activation guidance. Operators may lack a clear safe-state procedure."
+    )
+
+
+def test_traffic_surge_backpressure_documented():
+    """
+    Red bar: documentation does not explain how back-pressure protects against surges.
+
+    Harm:
+      Surge handling may rely on ad hoc decisions instead of the designed concurrency
+      caps and request-size limits, risking runaway spend or instability.
+
+    Enforcement:
+      Kill-switch and operations docs describe the Lambda concurrency cap, maximum
+      image size, and any frontend throttling as the primary back-pressure controls.
+    """
+    pytest.fail(
+        "Back-pressure behaviour under traffic surges is not documented or tested. "
+        "The system may scale unpredictably under load."
+    )
+
+
+def test_low_confidence_spike_incident_runbook():
+    """
+    Red bar: there is no documented plan for responding to a spike in low-confidence predictions.
+
+    Harm:
+      Model degradation or data drift could persist for long periods without anyone
+      investigating, while users keep receiving 'unsure' responses.
+
+    Enforcement:
+      Incident response playbook defines thresholds for low-confidence spikes and
+      the actions to take (investigate, potentially enable MODEL_SAFE_MODE, or
+      roll back the model).
+    """
+    pytest.fail(
+        "Incident response for low-confidence spikes is not verified. "
+        "Sustained spikes may be ignored instead of treated as incidents."
+    )

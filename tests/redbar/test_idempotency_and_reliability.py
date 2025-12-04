@@ -52,3 +52,38 @@ def test_dr_degrade_safely_documented():
         "Safe degradation behaviour is not documented or tested. "
         "Operators may improvise during outages and violate reliability guarantees."
     )
+
+def test_logs_include_request_id():
+    """
+    Red bar: classification logs and responses do not consistently include request_id.
+
+    Harm:
+      Makes it impossible to correlate retries or trace a single logical image across
+      S3, DynamoDB, and CloudWatch logs.
+
+    Enforcement:
+      Lambda includes the SHA-256-based request_id in structured logs and returns it
+      in every successful API response.
+    """
+    pytest.fail(
+        "Presence of request_id in logs and responses is not verified. "
+        "Retries may be impossible to correlate."
+    )
+
+
+def test_dr_retry_idempotency_preserved():
+    """
+    Red bar: disaster recovery procedures do not require verifying idempotency after restore.
+
+    Harm:
+      After restoring buckets or tables, retries of the same image may no longer map
+      to the same S3 key or DynamoDB row, silently breaking idempotent behaviour.
+
+    Enforcement:
+      DR runbook explicitly calls out verification of the request_id → object and
+      request_id → DynamoDB mapping as part of post-restore checks.
+    """
+    pytest.fail(
+        "DR documentation does not appear to preserve idempotent behaviour. "
+        "request_id mappings after restore may be inconsistent."
+    )
