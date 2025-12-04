@@ -5,6 +5,8 @@ const submitBtn = document.getElementById("submitBtn");
 const statusEl = document.getElementById("status");
 const resultEl = document.getElementById("result");
 
+const noStoreCheckbox = document.getElementById("noStoreCheckbox");
+
 let selectedFile = null;
 
 // Timeout in milliseconds for the classify request.
@@ -24,7 +26,13 @@ imageInput.addEventListener("change", () => {
 
   selectedFile = files[0];
   submitBtn.disabled = false;
-  statusEl.textContent = `Selected: ${selectedFile.name}`;
+
+  const optOutText =
+    noStoreCheckbox && noStoreCheckbox.checked
+      ? " (image storage opt-out enabled)"
+      : "";
+
+  statusEl.textContent = `Selected: ${selectedFile.name}${optOutText}`;
   resultEl.textContent = "";
 });
 
@@ -39,15 +47,21 @@ submitBtn.addEventListener("click", async () => {
     return;
   }
 
+  const noStore = !!(noStoreCheckbox && noStoreCheckbox.checked);
+
   try {
     submitBtn.disabled = true;
-    statusEl.textContent = "Reading file and sending to API...";
+
+    statusEl.textContent = noStore
+      ? "Reading file and sending to API (opt-out of image storage)..."
+      : "Reading file and sending to API...";
 
     const base64Image = await fileToBase64(selectedFile);
     const cleanBase64 = stripDataUrlPrefix(base64Image);
 
     const payload = {
-      image_base64: cleanBase64
+      image_base64: cleanBase64,
+      no_store: noStore
     };
 
     const res = await fetchWithTimeout(
@@ -87,7 +101,7 @@ submitBtn.addEventListener("click", async () => {
             ? `Model confidence: ${confidencePct}%`
             : "Model confidence: (not available)",
           "Please check local signage or local waste guidelines.",
-          "",
+          ""
           // "Raw response (for debugging):",
           // JSON.stringify(data, null, 2)
         ];
@@ -100,7 +114,7 @@ submitBtn.addEventListener("click", async () => {
           confidencePct !== null
             ? `Model confidence: ${confidencePct}%`
             : "Model confidence: (not available)",
-          "",
+          ""
           // "Raw response (for debugging):",
           // JSON.stringify(data, null, 2)
         ];
@@ -169,8 +183,7 @@ function fetchWithTimeout(url, options, timeoutMs) {
     signal: controller.signal
   };
 
-  return fetch(url, wrappedOptions)
-    .finally(() => {
-      clearTimeout(timeoutId);
-    });
+  return fetch(url, wrappedOptions).finally(() => {
+    clearTimeout(timeoutId);
+  });
 }

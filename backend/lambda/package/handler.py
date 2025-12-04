@@ -89,13 +89,17 @@ def lambda_handler(event, context):
             "body": json.dumps({"error": "image_base64 is required"})
         }
 
+    # opt-out flag
+    no_store = bool(body.get("no_store", False))
+
     image_bytes = base64.b64decode(image_b64)
 
     # hashing preserves idempotency
     request_id = hashlib.sha256(image_bytes).hexdigest()
     s3_key = f"uploads/{request_id}.jpg"
 
-    s3.put_object(Bucket=S3_BUCKET_NAME, Key=s3_key, Body=image_bytes)
+    if not no_store:
+        s3.put_object(Bucket=S3_BUCKET_NAME, Key=s3_key, Body=image_bytes)
 
     label, confidence = _predict(image_bytes)
     flagged_low_conf = confidence < CONFIDENCE_THRESHOLD
@@ -110,17 +114,19 @@ def lambda_handler(event, context):
             "label": label,
             "confidence": Decimal(str(confidence)),
             "flagged_low_conf": flagged_low_conf,
-            "s3_key": s3_key,
+            "s3_key": None if no_store else s3_key,
+            "no_store": no_store,
         }
     )
 
     logger.info(json.dumps({
         "event": "classification_stored",
         "id": request_id,
-        "s3_key": s3_key,
+        "s3_key": None if no_store else s3_key,
         "label": label,
         "confidence": confidence,
         "flagged_low_conf": flagged_low_conf,
+        "no_store": no_store,
         "timestamp_ms": ts_num,
     }))
 
@@ -133,6 +139,7 @@ def lambda_handler(event, context):
                 "label": label,
                 "confidence": confidence,
                 "flagged_low_conf": flagged_low_conf,
+                "no_store": no_store,
             }
         ),
     }
