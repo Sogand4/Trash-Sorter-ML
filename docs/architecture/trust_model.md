@@ -16,8 +16,7 @@
 - **API Gateway**: Public entry point for `/classify`.
 - **Lambda (TF Lite inference)**: Performs classification, computes confidence, determines if the image should be flagged.
 - **S3 (Image storage)**  
-  Stores images for up to 30 days **only** for requests where `no_store` is
-  `false` (or omitted). These objects are kept in a private, region-specific
+  Stores de-identified images (EXIF stripped via Lambda re-encode) for up to 30 days only for requests where `no_store` is `false` (or omitted). These objects are kept in a private, region-specific
   bucket governed by a 30-day lifecycle rule
 - **DynamoDB (Prediction logs)**: Stores prediction metadata only (no raw images).
 - **CloudWatch**: Stores logs and metrics for monitoring and red-bar tests.
@@ -75,13 +74,14 @@ IAM roles and policies restrict:
 3. Lambda:
    - Loads the TF Lite model.
    - Performs inference and computes confidence.
-   - For requests where `no_store` is not `true`, writes the image bytes as
-     received to S3 under a key derived from the SHA-256 hash.
+   - De-identifies the image (strips EXIF/embedded metadata by re-encoding) and writes it to S3 when `no_store` is not `true`, under a key derived from the SHA-256 hash.
    - Logs prediction metadata to DynamoDB, including whether the prediction is
      low-confidence (`flagged_low_conf`).
 4. Lambda logs prediction metadata to DynamoDB (no image bytes).
 5. CloudWatch stores logs/metrics.
 6. S3 lifecycle rules delete all stored images automatically after 30 days.
+
+De-identifies the image (strips EXIF/embedded metadata by re-encoding) and writes it to S3 when
 
 ## 5. Threats and Mitigations
 
@@ -97,7 +97,7 @@ IAM roles and policies restrict:
 **Mitigation:**  
 - S3 lifecycle rule deletes all objects after 30 days.  
 - Telemetry alerts if any object exceeds the 30-day retention window.  
-- De-identification ensures no EXIF or embedded metadata is stored with images.
+- De-identification ensures no EXIF or embedded metadata is stored with images. This is implemented by re-encoding images before S3 storage.
 
 ### Threat: Unauthorized Access to Images
 **Risk:** Access by untrusted systems or third parties.  

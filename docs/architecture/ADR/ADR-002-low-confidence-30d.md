@@ -60,8 +60,7 @@ retraining occur manually.
 - Borderline items may trigger fallback more often
 
 ### Notes on De-Identification
-- Lambda does no modify or strip EXIF/embedded metadata; it stores the
-  image bytes exactly as provided by the client for requests where `no_store`
+- Lambda strips EXIF/embedded metadata and stores the image bytes for requests where `no_store`
   is `false`.
 - DynamoDB logs prediction metadata only (no user identifiers, no raw image
   bytes).

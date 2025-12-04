@@ -22,7 +22,7 @@ All inference, storage, and logging occur **within a single AWS region** to meet
 - Lambda removes the need for managing servers or autoscaling groups  
 - Cold start time is acceptable for a lightweight TF Lite model  
 - Strong IAM boundary simplifies privacy guarantees  
-- Lambda can strip EXIF metadata before writing images to S3
+- Lambda strips EXIF metadata before writing images to S3
 
 ## Consequences
 **Positive**

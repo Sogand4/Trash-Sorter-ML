@@ -49,6 +49,13 @@ def _load_model():
     with open(labels_path, "r") as f:
         LABELS = [line.strip() for line in f.readlines()]
 
+def strip_exif(image_bytes: bytes) -> bytes:
+    with Image.open(BytesIO(image_bytes)) as img:
+        rgb = img.convert("RGB")
+        buf = BytesIO()
+
+        rgb.save(buf, format="JPEG")
+        return buf.getvalue()
 
 def _predict(image_bytes: bytes):
     global LABELS, INTERPRETER, INPUT_DETAILS, OUTPUT_DETAILS
@@ -92,7 +99,8 @@ def lambda_handler(event, context):
     # opt-out flag
     no_store = bool(body.get("no_store", False))
 
-    image_bytes = base64.b64decode(image_b64)
+    image_bytes_original = base64.b64decode(image_b64)
+    image_bytes = strip_exif(image_bytes_original)
 
     # hashing preserves idempotency
     request_id = hashlib.sha256(image_bytes).hexdigest()

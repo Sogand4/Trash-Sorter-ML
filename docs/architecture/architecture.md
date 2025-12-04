@@ -100,7 +100,7 @@ This document describes the high-level architecture of the Trash Sorter ML Web A
 
 ### Low-Confidence Handling, 30-Day Retention, and Opt-Out
 - Uses a fixed confidence threshold of `0.6`.
-- By default, images are stored for up to 30 days with EXIF stripped, unless the caller sets `no_store=true`, in which case the image is not written to S3.
+- Before writing to S3, Lambda re-encodes the image and strips EXIF / embedded metadata so only pixel data is stored.
 - Low-confidence predictions are:
   - Flagged in the response (`flagged = true`) so the UI can avoid strong recommendations.
   - Logged in DynamoDB (`flagged_low_conf = true`) so they can be easily surfaced for offline analysis and retraining.

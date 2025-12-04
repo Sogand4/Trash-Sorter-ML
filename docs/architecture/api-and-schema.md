@@ -147,6 +147,7 @@ Current behavior:
 - The image bytes are written as received from the client.
 - Retention is enforced by a 30-day S3 lifecycle rule on the bucket.
 - If `no_store = true`, no S3 object is created for that image.
+- De-identification: images are re-encoded and stored without EXIF or embedded metadata. No user identifiers are stored.
 
 ### 3.2 DynamoDB Prediction Log Schema
 
