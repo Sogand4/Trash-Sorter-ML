@@ -68,6 +68,20 @@ def _classify_via_api(image_bytes: bytes, no_store: bool = False) -> dict:
 
 
 def test_retry_single_image_one_object():
+    """
+    Red bar: retries for the same image create multiple stored objects instead of a
+    single idempotent record.
+
+    Harm:
+      The same logical image would fan out into many S3 keys, inflating storage
+      costs and breaking auditability of request_id → object mappings. Operators
+      would not be able to reason about “one image = one object” when investigating
+      incidents.
+
+    Enforcement:
+      The SHA-256 of the image bytes is used as a stable request_id and S3 prefix,
+      and retries must still result in exactly one S3 object for that prefix.
+    """
     img_bytes = _make_test_image_bytes()
     request_id = hashlib.sha256(img_bytes).hexdigest()
     s3_key_prefix = f"uploads/{request_id}"
@@ -120,7 +134,23 @@ def test_retry_single_image_one_object():
         assert "timestamp" in it
         assert isinstance(it["timestamp"], (int, float, Decimal))
 
+
 def test_metadata_stability_on_retry():
+    """
+    Red bar: retries for the same image produce divergent classification metadata
+    between API responses and DynamoDB records.
+
+    Harm:
+      If label, confidence, or low-confidence flags drift across retries or between
+      the API and DynamoDB, audits and aggregate reports become unreliable. It
+      becomes unclear which version of the truth to trust when investigating
+      user complaints or export correctness.
+
+    Enforcement:
+      For a given request_id, the latest DynamoDB item must match the API’s
+      returned label, confidence, flagged_low_conf, and storage behaviour
+      (including s3_key when applicable).
+    """
     img_bytes = _make_test_image_bytes()
     resp1 = _classify_via_api(img_bytes, no_store=False)
     resp2 = _classify_via_api(img_bytes, no_store=False)
