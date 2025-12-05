@@ -2,6 +2,13 @@
 An end-to-end ML system that classifies uploaded images as **trash**, **recycle**, or **compost** using a TensorFlow Lite model running on **AWS Lambda**.  
 The system stores image bytes and metadata for **≤ 30 days**, flags **low-confidence** predictions, and exposes a simple browser-based UI for testing.
 
+**Primary stakeholders**  
+- Municipal and institutional sustainability teams wanting clearer guidance and reduced contamination.  
+- General users seeking quick feedback without privacy risk.
+
+**Empty chair**  
+- The privacy-sensitive user whose photo may reveal background details. Their needs shaped strict EXIF stripping, minimal telemetry, and short (≤30-day) retention.
+
 ## 1. Overview
 
 - **Backend (AWS Lambda)**  
