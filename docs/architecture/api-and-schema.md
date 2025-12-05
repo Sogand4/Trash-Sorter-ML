@@ -142,7 +142,7 @@ Current behavior:
 - Objects are only written when `no_store` is **false** (or omitted).
 - The handler does **not** attach custom S3 metadata such as `id`, `label`,
   or `confidence`. Those values live only in DynamoDB.
-- The image bytes are written as received from the client.
+- The stored image is the EXIF-stripped RGB re-encoding produced by the Lambda.
 - Retention is enforced by a 30-day S3 lifecycle rule on the bucket.
 - If `no_store = true`, no S3 object is created for that image.
 - De-identification: images are re-encoded and stored without EXIF or embedded metadata. No user identifiers are stored.
