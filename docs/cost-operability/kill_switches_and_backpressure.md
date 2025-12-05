@@ -11,9 +11,10 @@ These controls prevent runaway S3 storage, Lambda execution storms, and model-dr
 - Prevents UI storms from network retries
 
 ## 1.2 Request Size Guardrail
-- Reject images > 5 MB  
-- Prevents pathological S3 growth  
-- Reduces Lambda execution time
+- Design goal: reject images > 5 MB.
+- Prevents pathological S3 growth.
+- Reduces Lambda execution time.
+- **Status:** not yet enforced in `handler.py`; currently tracked as a failing red-bar test and a future improvement.
 
 ## 1.3 Concurrency Cap (Lambda)
 - Reserved concurrency set to 10  

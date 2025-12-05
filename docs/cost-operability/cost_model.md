@@ -143,7 +143,7 @@ Cost estimate:
 
 Cost estimate:  
 - Compute plus API plus requests plus logs:   
-  - At 40,000 requests: `50000 × 0.0000117 ≈ $0.585`  
+  - At 50,000 requests: `50000 × 0.0000117 ≈ $0.585`  
 - S3 storage:
   - 750 MB: `≈ $0.0183`  
 
@@ -167,5 +167,5 @@ Even in a surge scenario, the app stays well under one dollar per month before a
 |--------|---------|------|
 | Monthly cost must remain predictable | Lambda concurrency cap | `test_concurrency_cap_defined` |
 | Storage must not exceed 30 days | Lifecycle rule | `test_s3_deletion_within_30_days` |
-| Runaway low confidence leads to cost risk | Spike detector | `test_low_confidence_spike_threshold` |
+| Runaway low confidence leads to cost risk | Spike detector | `test_low_confidence_spike_incident_runbook` |
 | Metadata writes must stay near zero | DynamoDB on demand mode | `test_dynamodb_low_write_volume` |

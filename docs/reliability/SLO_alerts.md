@@ -40,7 +40,8 @@ Percentage of successful HTTP 2xx responses.
 ## 2.3 30-Day Image Retention SLI
 
 **Definition:**  
-All S3 objects in `images/` prefix must be **≤ 30 days old**.
+All S3 objects under the `uploads/` prefix (keys like `uploads/<id>.jpg`
+written by `handler.py`) must be **≤ 30 days old**.
 
 **SLO:**  
 **100 percent compliance**.

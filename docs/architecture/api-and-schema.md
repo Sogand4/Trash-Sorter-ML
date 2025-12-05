@@ -87,22 +87,21 @@ Behavior for low-confidence responses:
 
 ### 2.4 Error Responses
 
-| HTTP | Condition | Example Response |
-|------|-----------|------------------|
-| 400 | Missing image | See example below |
-| 415 | Unsupported media type | See example below |
-| 500 | Internal error (inference failure) | See example below |
+| HTTP | Condition                                     | Example Response |
+|------|-----------------------------------------------|------------------|
+| 400  | Missing `image_base64` field in the JSON body | See example below |
+| 415  | Unsupported media type *(not yet implemented)* | See example below |
+| 500  | Internal error (inference failure) *(not yet implemented as structured JSON)* | See example below |
 
 400 – Missing Image
 
 ```json
 {
-  "error": "No image provided",
-  "code": "BAD_REQUEST"
+  "error": "image_base64 is required"
 }
 ```
 
-415 – Unsupported Media Type
+415 – Unsupported Media Type (design placeholder)
 
 ```json
 {
@@ -112,7 +111,7 @@ Behavior for low-confidence responses:
 }
 ```
 
-500 – Internal Error
+500 – Internal Error (design placeholder)
 
 ```json
 {
@@ -123,8 +122,7 @@ Behavior for low-confidence responses:
 
 Notes:
 
-The 415 and 500 structured JSON examples are design placeholders and
-are not implemented by the current handler.
+The 415 and 500 structured JSON examples are design placeholders for future work and are not emitted by the current Lambda handler.
 
 ## 3. Data Schemas
 
